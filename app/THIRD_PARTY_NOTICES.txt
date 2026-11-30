@@ -1,0 +1,9 @@
+Sample application (:app) — third-party assets not part of published SDK artifacts
+
+ic_card_brand_visa.png (res/drawable-nodpi/)
+  Source: Icons8 (https://icons8.com/icons/set/visa)
+  Purpose: Demonstrates SPLTextField trailingIcon with a card brand image (Visa only).
+  Trademark: Visa is a registered trademark of Visa International Service Association.
+            This sample uses a decorative icon for integration testing only, not as
+            an official Visa acceptance mark.
+  License: Subject to Icons8 terms of use; confirm license for your distribution channel.

@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
 import com.spreedly.example.api.SpreedlyPurchaseAPIClient
+import com.spreedly.example.api.purchaseErrorMessage
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.screens.common.Product
 import com.spreedly.example.utils.PaymentResultHandler
@@ -258,7 +260,7 @@ class StripeAPMPaymentViewModel(
                 _stage.value = Stage.CHECKOUT
                 SpreedlyStripeAPMCheckout.present(config, activity, appearance)
             } catch (e: Exception) {
-                _errorMessage.value = "Pending purchase failed"
+                _errorMessage.value = e.purchaseErrorMessage("Pending purchase failed")
                 _stage.value = Stage.IDLE
             }
         }
@@ -277,7 +279,7 @@ class StripeAPMPaymentViewModel(
             ).fold(
                 onSuccess = { true },
                 onFailure = { e ->
-                    _errorMessage.value = "Failed to get auth params"
+                    _errorMessage.value = e.demoBackendConfigurationMessage("Failed to get auth params")
                     false
                 },
             )

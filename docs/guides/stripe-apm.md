@@ -121,14 +121,14 @@ additional Stripe dependency is needed in your app module.
 
 ### Step 3: Configure Build Properties
 
-Add your Stripe keys to `apikeys.properties`:
+In your own app, keep these keys wherever you manage secrets. The sample app reads only `stripePublishableKey` from `apikeys.properties`; `stripeGatewayToken` is the gateway token your backend uses for the purchase call below, so the sample has no entry for it:
 
 ```properties
 stripeGatewayToken=your_stripe_payment_intents_gateway_token
 stripePublishableKey=pk_test_your_stripe_publishable_key
 ```
 
-Expose them as `BuildConfig` fields in your app's `build.gradle.kts`:
+Expose them as `BuildConfig` fields in your app's `build.gradle.kts` (here `stripeGatewayToken` and `stripePublishableKey` are Gradle variables you define, for example from `apikeys.properties`):
 
 ```kotlin
 buildConfigField("String", "STRIPE_GATEWAY_TOKEN", "\"${stripeGatewayToken}\"")
@@ -305,8 +305,7 @@ SpreedlyStripeAPMCheckout.present(config, activity)
 ```
 
 Optional **PaymentSheet appearance** (colors, shapes, typography, primary button) maps to Stripe
-`PaymentSheet.Appearance` via [StripeAPMAppearanceConfig](../../stripe/src/main/java/com/spreedly/stripe/StripeAPMAppearanceConfig.kt).
-Field support is documented in [STRIPE_22_8_APPEARANCE_FIELD_MATRIX](../development/STRIPE_22_8_APPEARANCE_FIELD_MATRIX.md).
+`PaymentSheet.Appearance` via `StripeAPMAppearanceConfig`.
 
 ```kotlin
 val appearance = StripeAPMAppearanceConfig(
@@ -435,9 +434,7 @@ boolean ready = StripeAPMJavaHelper.isInitialized(sdk);
 - All methods are `@JvmStatic` — call directly on the class
 - Uses `Consumer<PaymentResult.Completed>`, `Consumer<PaymentResult.Failed>`, and `Runnable` for
   callbacks
-- See
-  [`StripeAPMJavaHelper.kt`](../../stripe/src/main/java/com/spreedly/stripe/StripeAPMJavaHelper.kt)
-  for the full implementation
+- Entry point from Java: `StripeAPMJavaHelper`
 
 ---
 
@@ -627,9 +624,7 @@ For general error handling patterns, see [Error Handling](error-handling.md).
 1. **Check logs** — Use `adb logcat | grep Spreedly` for SDK activity
 2. **Review sample app** — See
    [`StripeAPMPaymentViewModel.kt`](../../app/src/main/java/com/spreedly/example/screens/stripeapmpayment/StripeAPMPaymentViewModel.kt)
-   (Kotlin) and
-   [`StripeAPMJavaHelper.kt`](../../stripe/src/main/java/com/spreedly/stripe/StripeAPMJavaHelper.kt)
-   (Java)
+   (Kotlin) and `StripeAPMJavaHelper` (Java)
 3. **Contact support** — Reach out to Spreedly support with logs and error messages
 
 ---

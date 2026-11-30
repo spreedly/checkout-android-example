@@ -22,6 +22,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import java.util.function.Consumer
 import kotlinx.coroutines.launch
 import com.spreedly.example.qa.FieldStateInspectorCard
+import com.spreedly.example.samplebackend.SampleAppOwnerSecret
 import com.spreedly.example.qa.JavaHostedFieldsSampleConfig
 import com.spreedly.example.viewmodel.ConfigurationChangeAwareViewModel
 import com.spreedly.hostedfields.HostedFieldsJavaHelper
@@ -72,15 +73,18 @@ object JavaHostedFieldsWrapper {
             HostedFieldStateListener { state ->
                 viewModel.onHostedFieldState(state)
             }
+        val tokenizationMetadata = SampleAppOwnerSecret.from(composeView.context).ownerMetadataAsAny()
         HostedFieldsJavaHelper.setupContentWithInspector(
-            composeView,
-            sdk,
-            listener,
-            {
+            composeView = composeView,
+            sdk = sdk,
+            fieldStateListener = listener,
+            inspectorSlot = {
                 HostedFieldsInspectorSlot(sdk = sdk, viewModel = viewModel)
             },
             onFieldValidated = { type, valid -> viewModel.onHostedFieldValidation(type, valid) },
             enableAutofill = JavaHostedFieldsSampleConfig.enableAutofill,
+            mandate = null,
+            tokenizationMetadata = tokenizationMetadata,
         )
     }
 

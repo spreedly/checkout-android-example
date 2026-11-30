@@ -8,19 +8,20 @@ import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.app.R
 import com.spreedly.example.AuthService
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.utils.PaymentResultHandler
 import com.spreedly.example.utils.SdkSessionManager
 import com.spreedly.sdk.Spreedly
 import com.spreedly.sdk.ui.BankAccountFieldConfig
 import com.spreedly.sdk.ui.CustomFieldsConfig
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
 
 class HeadlessBankAccountViewModel(private val context: Context) : ViewModel() {
     val sdk = Spreedly()
@@ -81,7 +82,9 @@ class HeadlessBankAccountViewModel(private val context: Context) : ViewModel() {
                     onFailure = { e ->
                         Log.d(TAG, "SDK initialization failed: ${e::class.simpleName}")
                         snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.headless_bank_account_sdk_init_failed),
+                            message = e.demoBackendConfigurationMessage(
+                                context.getString(R.string.headless_bank_account_sdk_init_failed),
+                            ),
                             withDismissAction = true,
                         )
                         _isInitializing.value = false
@@ -91,7 +94,9 @@ class HeadlessBankAccountViewModel(private val context: Context) : ViewModel() {
         } catch (e: Exception) {
             Log.d(TAG, "SDK initialization error: ${e::class.simpleName}")
             snackbarHostState.showSnackbar(
-                message = context.getString(R.string.headless_bank_account_sdk_init_failed),
+                message = e.demoBackendConfigurationMessage(
+                    context.getString(R.string.headless_bank_account_sdk_init_failed),
+                ),
                 withDismissAction = true,
             )
             _isInitializing.value = false

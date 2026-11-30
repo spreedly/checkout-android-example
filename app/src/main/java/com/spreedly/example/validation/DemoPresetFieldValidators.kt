@@ -128,7 +128,7 @@ internal object DemoPresetFieldValidators {
 
     private fun minLength(value: String, min: Int): CustomValidationResult {
         // Untouched field (raw value empty) is skipped — required-ness is a separate, built-in
-        // SDK concern. A whitespace-only value is NOT untouched (HC-1901), so it must still be
+        // SDK concern. A whitespace-only value is NOT untouched, so it must still be
         // measured against min: checking value.trim().isEmpty() here would conflate the two.
         if (value.isEmpty()) {
             return CustomValidationResult(isValid = true)

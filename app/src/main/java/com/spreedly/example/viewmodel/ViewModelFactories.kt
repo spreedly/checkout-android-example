@@ -14,6 +14,7 @@ import com.spreedly.example.screens.basiccheckout.BasicCheckoutViewModel
 import com.spreedly.example.screens.bottomsheet.BottomSheetPaymentViewModel
 import com.spreedly.example.screens.braintreepayment.BraintreePaymentViewModel
 import com.spreedly.example.screens.clicktopay.ClickToPayPaymentViewModel
+import com.spreedly.example.screens.googlepay.GooglePayPaymentViewModel
 import com.spreedly.example.screens.customcheckout.CheckoutWithAdditionalFieldsViewModel
 import com.spreedly.example.screens.customizedcheckout.CustomisedCheckoutViewModel
 import com.spreedly.example.screens.customtextfields.CustomTextFieldsViewModel
@@ -173,6 +174,11 @@ fun stripeAPMPaymentViewModel(): StripeAPMPaymentViewModel = viewModelWithContex
 @Composable
 fun braintreePaymentViewModel(): BraintreePaymentViewModel = viewModelWithContext { context ->
     BraintreePaymentViewModel(context)
+}
+
+@Composable
+fun googlePayPaymentViewModel(): GooglePayPaymentViewModel = viewModelWithContext { context ->
+    GooglePayPaymentViewModel(context)
 }
 
 @Composable

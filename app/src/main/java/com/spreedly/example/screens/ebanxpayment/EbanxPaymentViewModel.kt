@@ -2,6 +2,7 @@ package com.spreedly.example.screens.ebanxpayment
 
 import android.content.Context
 import com.spreedly.example.api.SpreedlyPurchaseAPIClient
+import com.spreedly.example.api.purchaseErrorMessage
 import com.spreedly.example.screens.common.Product
 import com.spreedly.example.screens.offsitepayment.BaseOffsitePaymentViewModel
 import com.spreedly.sdk.Spreedly
@@ -94,7 +95,7 @@ class EbanxPaymentViewModel(
                 response.transaction?.token
             }
         } catch (e: Exception) {
-            updateError("Purchase failed")
+            updateError(e.purchaseErrorMessage("Purchase failed"))
             updateStage(Stage.IDLE)
             null
         }

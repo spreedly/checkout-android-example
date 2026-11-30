@@ -97,6 +97,26 @@ class BackendPaymentMethodTest {
     }
 
     @Test
+    fun `toSavedPaymentMethod should throw exception when lastFourDigits is not four digits`() {
+        val paymentMethod =
+            BackendPaymentMethod(
+                token = "test-token",
+                paymentMethodType = "credit_card",
+                lastFourDigits = "42421",
+                cardType = "visa",
+            )
+
+        val exception =
+            assertThrows(IllegalArgumentException::class.java) {
+                paymentMethod.toSavedPaymentMethod()
+            }
+
+        assertTrue(
+            exception.message?.contains("four ASCII digits") == true,
+        )
+    }
+
+    @Test
     fun `toSavedPaymentMethod should throw exception when lastFourDigits is missing`() {
         // Given
         val paymentMethod = BackendPaymentMethod(
@@ -115,6 +135,32 @@ class BackendPaymentMethodTest {
             "Exception message should mention lastFourDigits",
             exception.message?.contains("lastFourDigits") == true,
         )
+    }
+
+    @Test
+    fun `validatedDisplayLastFour should reject Arabic-Indic numerals`() {
+        val paymentMethod =
+            BackendPaymentMethod(
+                token = "test-token",
+                paymentMethodType = "credit_card",
+                lastFourDigits = "\u0664\u0662\u0664\u0662",
+                cardType = "visa",
+            )
+
+        assertNull(paymentMethod.validatedDisplayLastFour())
+    }
+
+    @Test
+    fun `validatedDisplayLastFour should reject full-width numerals`() {
+        val paymentMethod =
+            BackendPaymentMethod(
+                token = "test-token",
+                paymentMethodType = "credit_card",
+                lastFourDigits = "\uFF11\uFF12\uFF13\uFF14",
+                cardType = "visa",
+            )
+
+        assertNull(paymentMethod.validatedDisplayLastFour())
     }
 
     @Test

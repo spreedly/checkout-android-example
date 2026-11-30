@@ -7,12 +7,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.repository.PaymentMethodRepository
+import com.spreedly.example.ui.theme.SampleThemePreset
+import com.spreedly.example.ui.theme.ThemeConfigurationController
 import com.spreedly.example.utils.DemoSdkAuthSession
 import com.spreedly.example.utils.PaymentResultHandler
 import com.spreedly.example.utils.SdkSessionManager
-import com.spreedly.example.ui.theme.SampleThemePreset
-import com.spreedly.example.ui.theme.ThemeConfigurationController
 import com.spreedly.sdk.Spreedly
 import com.spreedly.sdk.models.BinMetadata
 import com.spreedly.sdk.models.Metadata
@@ -78,9 +79,9 @@ class ReusableBottomSheetPaymentViewModel(private val context: Context) : ViewMo
             environmentKey = BuildConfig.ENVIRONMENT_KEY,
             isInitializing = _isInitializing,
             registerObserversIfNeeded = ::observePaymentResults,
-            onFailure = {
+            onFailure = { e ->
                 if (!isConfigurationChanging) {
-                    snackbarHostState.showSnackbar("Failed to fetch auth parameters")
+                    snackbarHostState.showSnackbar(e.demoBackendConfigurationMessage("Failed to fetch auth parameters"))
                 }
             },
         )

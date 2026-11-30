@@ -137,23 +137,26 @@ public class JavaHostedFieldsActivity extends AppCompatActivity {
     }
 
     private void loadSavedPaymentMethods() {
-        repository.initializeMockDataIfEmpty();
-        List<SavedPaymentMethod> savedMethods = repository.getSavedPaymentMethods();
-        displaySavedCards(savedMethods);
-        Log.d(TAG, "Loaded " + savedMethods.size() + " saved payment methods");
+        JavaSavedPaymentMethodsHelper.refreshOnRecacheEntry(
+            this,
+            repository,
+            savedMethods -> {
+                displaySavedCards(savedMethods);
+                Log.d(TAG, "Loaded " + savedMethods.size() + " saved payment methods");
+            },
+            message ->
+                Toast.makeText(JavaHostedFieldsActivity.this, message, Toast.LENGTH_SHORT).show()
+        );
     }
 
     private void displaySavedCards(List<SavedPaymentMethod> savedMethods) {
-        if (savedMethods.isEmpty()) {
-            return;
-        }
-
         SpreedlyRecacheWrapper.setupSavedPaymentMethodsList(
             savedCardsComposeView,
             savedMethods,
             savedCard -> handleRecacheClick(savedCard),
             savedCard -> {
                 repository.deletePaymentMethod(savedCard.getToken());
+                displaySavedCards(repository.getSavedPaymentMethods());
                 loadSavedPaymentMethods();
                 Toast.makeText(this, "Card removed", Toast.LENGTH_SHORT).show();
             }

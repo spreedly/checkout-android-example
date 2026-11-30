@@ -40,6 +40,42 @@ class PurchaseClientSharedTest {
     }
 
     @Test
+    fun `purchaseJson should omit null redirect_url on TransactionData`() {
+        val request = TransactionData(
+            amount = 100,
+            currencyCode = "USD",
+            paymentMethodToken = "pm",
+            redirectUrl = null,
+        )
+        val json = purchaseJson.encodeToString(request)
+        assertFalse(json.contains("redirect_url"))
+    }
+
+    @Test
+    fun `purchaseJson should omit null redirect_url on SpreedlyPurchaseTransactionBody`() {
+        val body = SpreedlyPurchaseTransactionBody(
+            amount = 100,
+            paymentMethodToken = "pm",
+            redirectUrl = null,
+        )
+        val json = purchaseJson.encodeToString(body)
+        assertFalse(json.contains("redirect_url"))
+    }
+
+    @Test
+    fun `purchaseJson should omit null redirect_url on MerchantOffsitePurchaseRequest`() {
+        val request = MerchantOffsitePurchaseRequest(
+            gateway = "gw",
+            paymentMethodToken = "pm",
+            amount = 100,
+            currencyCode = "USD",
+            redirectUrl = null,
+        )
+        val json = purchaseJson.encodeToString(request)
+        assertFalse(json.contains("redirect_url"))
+    }
+
+    @Test
     fun `purchaseJson should encode default values`() {
         // Given
         val request = MerchantOffsitePurchaseRequest(

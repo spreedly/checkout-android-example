@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
 import com.spreedly.example.api.SpreedlyPurchaseAPIClient
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.utils.PaymentResultHandler
 import com.spreedly.example.utils.SdkSessionManager
@@ -111,8 +112,8 @@ abstract class BaseOffsitePaymentViewModel(
                     restartPaymentResultObserver()
                     true
                 },
-                onFailure = {
-                    updateError("Failed to get authentication parameters")
+                onFailure = { e ->
+                    updateError(e.demoBackendConfigurationMessage("Failed to get authentication parameters"))
                     false
                 },
             )

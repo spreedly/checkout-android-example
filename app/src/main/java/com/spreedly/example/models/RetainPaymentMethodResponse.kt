@@ -4,14 +4,14 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Response from PUT /api/v1/payment_methods/{token}/retain endpoint.
+ * Legacy retain shape for **custom** merchant demo backends (`success` / `message` / `payment_method`).
  *
- * Returns success status after retaining a payment method.
+ * The Spreedly-hosted sample backend uses [SpreedlyRetainTransactionResponse] instead.
  */
 @Serializable
 data class RetainPaymentMethodResponse(
     @SerialName("success")
-    val success: Boolean = true,
+    val success: Boolean,
     @SerialName("message")
     val message: String? = null,
     @SerialName("payment_method")

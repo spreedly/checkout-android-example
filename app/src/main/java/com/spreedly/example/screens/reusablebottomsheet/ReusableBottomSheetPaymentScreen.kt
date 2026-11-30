@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.spreedly.example.samplebackend.rememberSampleAppOwnerSecret
 import com.spreedly.example.ui.components.ThemeConfigurationCard
 import com.spreedly.example.ui.components.ThemeConfigurationStyle
 import com.spreedly.example.viewmodel.reusableBottomSheetPaymentViewModel
@@ -965,10 +966,12 @@ fun ReusableBottomSheetPaymentScreen(
             ConfigurableFormField(type = OptionalFieldType.STATE, isRequired = true),
         )
 
+        val sampleOwner = rememberSampleAppOwnerSecret()
         SpreedlyBottomSheet(
             sdk = sdk,
             config = paymentSheetConfig,
             displayConfig = sheetDisplayConfig,
+            tokenizationMetadata = sampleOwner.ownerMetadataAsAny(),
             nameFieldDisplayMode = NameFieldDisplayMode.SEPARATE_FIELDS,
             allowBlankName = allowBlankName,
             allowBlankDate = allowBlankDate,

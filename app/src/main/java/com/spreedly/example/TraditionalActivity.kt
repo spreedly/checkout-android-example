@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.spreedly.example.qa.ExpressDisplayConfigBar
+import com.spreedly.example.samplebackend.rememberSampleAppOwnerSecret
 import com.spreedly.paymentsheet.SpreedlyBottomSheet
 import com.spreedly.sdk.ui.CardNumberFormat
 import com.spreedly.sdk.ui.PaymentSheetDisplayConfig
@@ -140,9 +141,11 @@ class TraditionalActivity : AppCompatActivity() {
                         useMaskedFormat = sheetUseMaskedFormat,
                         onUseMaskedFormatChange = { sheetUseMaskedFormat = it },
                     )
+                    val sampleOwner = rememberSampleAppOwnerSecret()
                     SpreedlyBottomSheet(
                         sdk = viewModel.sdk,
                         displayConfig = displayConfig,
+                        tokenizationMetadata = sampleOwner.ownerMetadataAsAny(),
                     )
                 }
             }

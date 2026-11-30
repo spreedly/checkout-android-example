@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import com.spreedly.example.qa.ExpressDisplayConfigBar
 import com.spreedly.example.qa.JavaPaymentSampleConfig
+import com.spreedly.example.samplebackend.SampleAppOwnerSecret
 import com.spreedly.paymentsheet.PaymentSheetJavaHelper
 import com.spreedly.sdk.Spreedly
 import com.spreedly.sdk.ui.PaymentSheetConfig
@@ -35,11 +36,14 @@ object JavaPaymentExpressConfigWrapper {
 
     @JvmStatic
     fun setupBottomSheet(composeView: ComposeView, sdk: Spreedly) {
+        val tokenizationMetadata = SampleAppOwnerSecret.from(composeView.context).ownerMetadataAsAny()
         PaymentSheetJavaHelper.setupContent(
             composeView,
             sdk,
             PaymentSheetConfig.Default,
             JavaPaymentSampleConfig.displayConfig(),
+            null,
+            tokenizationMetadata,
         )
     }
 }

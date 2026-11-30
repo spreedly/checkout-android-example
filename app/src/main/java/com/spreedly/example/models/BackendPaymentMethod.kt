@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 /**
  * Payment method structure from backend API.
  *
- * Represents a payment method as returned by the GET /api/v1/payment_methods endpoint.
+ * Represents a payment method from the sample backend (retain response or legacy list payloads).
  * Supports multiple payment method types (credit cards, bank accounts, etc.).
  */
 @Serializable
@@ -55,12 +55,13 @@ data class BackendPaymentMethod(
         require(isCreditCard()) {
             "Cannot convert non-credit-card payment method (type: $paymentMethodType) to SavedPaymentMethod"
         }
-        requireNotNull(lastFourDigits) { "lastFourDigits is required for credit card payment methods" }
+        val displayLastFour = validatedDisplayLastFour()
+            ?: throw IllegalArgumentException("lastFourDigits must be four ASCII digits for credit card payment methods")
         requireNotNull(cardType) { "cardType is required for credit card payment methods" }
 
         return SavedPaymentMethod(
             token = token,
-            lastFourDigits = lastFourDigits,
+            lastFourDigits = displayLastFour,
             cardType = cardType,
             cardholderName = fullName,
             expiryMonth = month,
@@ -71,5 +72,11 @@ data class BackendPaymentMethod(
             zip = zip,
             savedAt = System.currentTimeMillis(),
         )
+    }
+
+    /** Four ASCII digits for display storage; rejects malformed backend display fields. */
+    fun validatedDisplayLastFour(): String? {
+        val raw = lastFourDigits ?: return null
+        return if (raw.length == 4 && raw.all { it in '0'..'9' }) raw else null
     }
 }

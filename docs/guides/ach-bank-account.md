@@ -26,7 +26,8 @@ All three paths produce a Spreedly payment method token. The drop-in bottom shee
 ## Prerequisites
 
 1. SDK installed and initialized per the [Getting Started](getting-started.md) guide.
-2. Dependencies:
+2. **Secure tokenization enabled** for your environment — see [Enable secure tokenization](getting-started.md#enable-secure-tokenization-required)
+3. Dependencies:
 
 ```kotlin
 implementation("com.spreedly:checkout-payments-core:$spreedlyVersion")

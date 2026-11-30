@@ -218,7 +218,7 @@ Your backend must expose a `/complete` endpoint that proxies to Spreedly Core:
 ```
 POST https://core.spreedly.com/v1/transactions/{token}/complete.json
 Headers:
-    Authorization: Bearer {access_secret}
+    Authorization: Basic base64(environment_key:access_secret)
     Content-Type: application/json
 ```
 

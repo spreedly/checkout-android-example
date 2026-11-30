@@ -1,7 +1,7 @@
 package com.spreedly.example.screens.stripeapmpayment
 
 /**
- * UI test tags aligned with iOS `SPLAccessibility.StripeAPMPayment` identifiers.
+ * UI test tags for the Stripe APM payment screen.
  */
 object StripeApmPaymentTestTags {
     const val APPEARANCE_SECTION_TITLE = "stripe-apm-payment-appearance-section-title"

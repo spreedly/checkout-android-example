@@ -7,18 +7,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
-import com.spreedly.example.repository.PaymentMethodRepository
+import com.spreedly.example.demoBackendConfigurationMessage
+import com.spreedly.example.optionalfields.DemoOptionalFieldActions
+import com.spreedly.example.optionalfields.DemoOptionalFieldSelection
 import com.spreedly.example.qa.FieldStateInspectorController
-import com.spreedly.example.utils.DemoSdkAuthSession
-import com.spreedly.example.utils.PaymentResultHandler
-import com.spreedly.example.utils.SdkSessionManager
+import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.ui.theme.SampleThemePreset
 import com.spreedly.example.ui.theme.SplFieldStyleOverrides
 import com.spreedly.example.ui.theme.SplFieldTarget
 import com.spreedly.example.ui.theme.ThemeConfigurationController
+import com.spreedly.example.utils.DemoSdkAuthSession
+import com.spreedly.example.utils.PaymentResultHandler
+import com.spreedly.example.utils.SdkSessionManager
 import com.spreedly.example.utils.isCvvFormRequirementMet
-import com.spreedly.example.optionalfields.DemoOptionalFieldActions
-import com.spreedly.example.optionalfields.DemoOptionalFieldSelection
 import com.spreedly.example.validation.DemoExpiryManifestTest
 import com.spreedly.example.validation.DemoOptionalFieldValidators
 import com.spreedly.hostedfields.models.HostedFieldState
@@ -138,7 +139,9 @@ class CustomTextFieldsViewModel(
             environmentKey = BuildConfig.ENVIRONMENT_KEY,
             isInitializing = _isInitializing,
             registerObserversIfNeeded = ::registerPaymentObservers,
-            onFailure = { snackbarHostState.showSnackbar("Failed to initialize SDK") },
+            onFailure = { e ->
+                snackbarHostState.showSnackbar(e.demoBackendConfigurationMessage("Failed to initialize SDK"))
+            },
         )
 
     fun onPaymentSubmitResult(result: PaymentProcessingResult) {

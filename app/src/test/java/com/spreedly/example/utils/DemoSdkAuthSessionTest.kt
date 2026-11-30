@@ -2,6 +2,7 @@ package com.spreedly.example.utils
 
 import android.content.Context
 import com.spreedly.example.AuthService
+import com.spreedly.example.DemoBackendConfigurationException
 import com.spreedly.sdk.Spreedly
 import com.spreedly.sdk.models.AuthParamsResponse
 import com.spreedly.sdk.ui.PaymentProcessingResult
@@ -69,6 +70,43 @@ class DemoSdkAuthSessionTest {
     }
 
     @Test
+    fun `ensureFreshAuth passes the auth failure to onFailure`() = runTest {
+        val error = DemoBackendConfigurationException("Set demoBackendUrl (scheme and host) in app/build.gradle.kts")
+        coEvery { authService.getAuthParams() } returns Result.failure(error)
+        every { sdk.isInitialized } returns false
+        var reported: Throwable? = null
+
+        session.ensureFreshAuth(
+            sdk = sdk,
+            context = context,
+            environmentKey = "env",
+            isInitializing = isInitializing,
+            registerObserversIfNeeded = {},
+            onFailure = { reported = it },
+        )
+
+        assertEquals(error, reported)
+    }
+
+    @Test
+    fun `ensureFreshAuth does not call onFailure when auth succeeds`() = runTest {
+        var called = false
+
+        assertTrue(
+            session.ensureFreshAuth(
+                sdk = sdk,
+                context = context,
+                environmentKey = "env",
+                isInitializing = isInitializing,
+                registerObserversIfNeeded = {},
+                onFailure = { called = true },
+            ),
+        )
+
+        assertFalse(called)
+    }
+
+    @Test
     fun `ensureFreshAuth registers observers only once until manual reinitialize`() = runTest {
         var observerCalls = 0
         val registerObservers: () -> Unit = {
@@ -133,6 +171,16 @@ class DemoSdkAuthSessionTest {
             PaymentResult.Failed(message = "bad", errorType = PaymentResult.Failed.ErrorType.API_ERROR),
         )
         assertTrue(session.isAuthConsumedForTests())
+    }
+
+    @Test
+    fun `onWalletAttemptFailed marks auth consumed so the next refresh fetches a fresh set`() {
+        assertFalse(session.isAuthConsumedForTests())
+
+        session.onWalletAttemptFailed()
+
+        assertTrue(session.isAuthConsumedForTests())
+        assertTrue(session.shouldRefreshForTests(isInitialized = true))
     }
 
     private fun DemoSdkAuthSession.markAuthConsumedViaSession() {

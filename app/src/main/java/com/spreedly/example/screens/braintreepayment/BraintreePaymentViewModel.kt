@@ -14,6 +14,8 @@ import com.spreedly.example.api.BraintreeConfirmState
 import com.spreedly.example.api.BraintreeFields
 import com.spreedly.example.api.BraintreeGatewaySpecificFields
 import com.spreedly.example.api.SpreedlyPurchaseAPIClient
+import com.spreedly.example.api.purchaseErrorMessage
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.screens.common.Product
 import com.spreedly.example.utils.PaymentResultHandler
@@ -283,7 +285,7 @@ class BraintreePaymentViewModel(
                 _stage.value = Stage.CHECKOUT
                 SpreedlyBraintreeAPMCheckout.present(config, activity)
             } catch (e: Exception) {
-                _errorMessage.value = "Error occurred"
+                _errorMessage.value = e.purchaseErrorMessage("Error occurred")
                 _stage.value = Stage.IDLE
             }
         }
@@ -302,7 +304,7 @@ class BraintreePaymentViewModel(
             ).fold(
                 onSuccess = { true },
                 onFailure = { e ->
-                    _errorMessage.value = "Failed to get auth params"
+                    _errorMessage.value = e.demoBackendConfigurationMessage("Failed to get auth params")
                     false
                 },
             )

@@ -52,6 +52,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.spreedly.app.R
+import com.spreedly.example.samplebackend.rememberSampleAppOwnerSecret
+import com.spreedly.example.samplebackend.withSampleAppOwner
 import com.spreedly.example.ui.theme.Spacing
 import com.spreedly.example.viewmodel.findActivityOrNull
 import com.spreedly.hostedfields.ui.SPLTextField
@@ -86,6 +88,7 @@ fun HeadlessBankAccountScreen(
     val sdk = viewModel.sdk
     val snackbarHostState = viewModel.snackbarHostState
     val coroutineScope = rememberCoroutineScope()
+    val sampleOwner = rememberSampleAppOwnerSecret()
 
     val isInitializing by viewModel.isInitializing.collectAsState()
     val isProcessing by viewModel.isProcessing.collectAsState()
@@ -649,10 +652,11 @@ fun HeadlessBankAccountScreen(
                                         val result = sdk.createBankAccount(
                                             formFields = formFields,
                                             additionalFields = additionalFields,
-                                            metadata = mapOf(
-                                                "checkout_type" to "headless_bank_account",
-                                                "timestamp" to "${System.currentTimeMillis()}",
-                                            ),
+                                            metadata =
+                                                mapOf(
+                                                    "checkout_type" to "headless_bank_account",
+                                                    "timestamp" to "${System.currentTimeMillis()}",
+                                                ).withSampleAppOwner(sampleOwner),
                                         )
 
                                         when (result) {

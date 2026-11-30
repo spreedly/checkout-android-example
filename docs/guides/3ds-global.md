@@ -3,7 +3,7 @@
 A practical guide for integrating Global 3DS authentication (Forter-based) into your Android app using the Spreedly SDK.
 
 > **Unified 3DS Component** — The SDK provides `ThreeDSChallengeSheet` that works for both Global
-> and Gateway-Specific 3DS flows, matching the iOS SDK's approach.
+> and Gateway-Specific 3DS flows.
 
 ---
 
@@ -172,11 +172,11 @@ dependencies {
 }
 ```
 
-The Forter 3DS SDK is included as a transitive dependency of `checkout-threeds` — do not add it separately.
+`checkout-threeds` brings in the Forter 3DS SDK (`com.forter.mobile:forter3ds`) at runtime, so Global 3DS works without adding it. Your own code can't call Forter's classes unless you also add that artifact yourself, at the same version `checkout-threeds` uses (see [Debug Logging](#debug-logging)).
 
 ### Step 3: Configure Forter Site ID
 
-Add your Forter Site ID to `apikeys.properties` in your project root:
+The sample app reads its Forter Site ID from `apikeys.properties` in the project root; in your own app, load it from wherever you manage configuration:
 
 ```properties
 # Spreedly Configuration
@@ -695,14 +695,7 @@ Use Forter's Mobile Events Viewer to verify events are being tracked:
 
 ### Debug Logging
 
-Enable verbose logging during development:
-
-```kotlin
-// After sdk.init(options)
-if (BuildConfig.DEBUG) {
-    Forter3DS.getInstance().setLogLevel(ForterLogLevel.VERBOSE)
-}
-```
+Forter's SDK has its own log-level control. `checkout-threeds` doesn't expose Forter's classes to your code, so to call it, add `com.forter.mobile:forter3ds` to your app at the same version `checkout-threeds` uses (`./gradlew :app:dependencies` shows it), then see Forter's 3DS Android documentation for how to enable verbose logging during development.
 
 Check logcat for SDK activity:
 

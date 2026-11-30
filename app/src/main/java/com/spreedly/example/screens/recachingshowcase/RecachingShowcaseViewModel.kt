@@ -3,26 +3,27 @@ package com.spreedly.example.screens.recachingshowcase
 import android.content.Context
 import android.util.Log
 import androidx.compose.material3.SnackbarHostState
-import com.spreedly.example.ui.theme.SampleThemePreset
-import com.spreedly.example.ui.theme.SampleThemePresets
-import com.spreedly.ui.theme.SpreedlyTheme
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.models.SavedPaymentMethod
 import com.spreedly.example.repository.PaymentMethodRepository
+import com.spreedly.example.ui.theme.SampleThemePreset
+import com.spreedly.example.ui.theme.SampleThemePresets
 import com.spreedly.example.utils.DemoSdkAuthSession
 import com.spreedly.example.utils.PaymentResultHandler
 import com.spreedly.example.utils.SdkSessionManager
-import com.spreedly.sdk.SpreedlyErrorMessages
-import com.spreedly.sdk.ui.PaymentProcessingResult
 import com.spreedly.result.Result
 import com.spreedly.sdk.Spreedly
-import com.spreedly.sdk.models.paymentMethodUpdatedAt
+import com.spreedly.sdk.SpreedlyErrorMessages
 import com.spreedly.sdk.models.RecacheConfig
 import com.spreedly.sdk.models.SavedCardInfo
 import com.spreedly.sdk.models.ScreenPresentationMode
+import com.spreedly.sdk.models.paymentMethodUpdatedAt
+import com.spreedly.sdk.ui.PaymentProcessingResult
+import com.spreedly.ui.theme.SpreedlyTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,7 +82,7 @@ class RecachingShowcaseViewModel(private val context: Context) : ViewModel() {
                 Log.d(TAG,"RecachingShowcaseViewModel: Error loading saved payment methods: ${e::class.simpleName}")
             }
         }
-        fetchPaymentMethodsFromBackend()
+        reloadSavedPaymentMethodsFromLocal()
     }
 
     suspend fun ensureFreshAuthBeforePayment(): Boolean =
@@ -91,7 +92,9 @@ class RecachingShowcaseViewModel(private val context: Context) : ViewModel() {
             environmentKey = BuildConfig.ENVIRONMENT_KEY,
             isInitializing = _isInitializing,
             registerObserversIfNeeded = ::observePaymentResults,
-            onFailure = { snackbarHostState.showSnackbar("Failed to fetch auth parameters") },
+            onFailure = { e ->
+                snackbarHostState.showSnackbar(e.demoBackendConfigurationMessage("Failed to fetch auth parameters"))
+            },
         )
 
     private fun observePaymentResults() {
@@ -104,7 +107,19 @@ class RecachingShowcaseViewModel(private val context: Context) : ViewModel() {
                     _isProcessing.value = false
                     _paymentToken.value = result.token
                     authSession.onTerminalPaymentResult(result)
-                    snackbarHostState.showSnackbar("Payment method created successfully!")
+                    paymentResultHandler.retainIfNeeded(result).fold(
+                        onSuccess = { retained ->
+                            if (retained) {
+                                reloadSavedPaymentMethodsFromLocal()
+                                snackbarHostState.showSnackbar("Payment method saved for future use!")
+                            } else {
+                                snackbarHostState.showSnackbar("Payment method created successfully!")
+                            }
+                        },
+                        onFailure = {
+                            snackbarHostState.showSnackbar("Payment created but failed to save")
+                        },
+                    )
                 },
                 onFailed = { result ->
                     _isProcessing.value = false
@@ -172,24 +187,21 @@ class RecachingShowcaseViewModel(private val context: Context) : ViewModel() {
         }
     }
 
-    /**
-     * Fetch payment methods from backend and update local cache.
-     */
-    private fun fetchPaymentMethodsFromBackend() {
+    /** Refreshes saved cards (`fetchAndSyncPaymentMethods`: local on hosted sample, GET on custom). */
+    private fun reloadSavedPaymentMethodsFromLocal() {
         viewModelScope.launch {
             try {
                 paymentMethodRepository.fetchAndSyncPaymentMethods().fold(
                     onSuccess = { methods ->
                         _savedPaymentMethods.value = methods
-                        Log.d(TAG,"RecachingShowcaseViewModel: Fetched ${methods.size} payment methods from backend")
+                        Log.d(TAG, "RecachingShowcaseViewModel: Reloaded ${methods.size} saved payment methods locally")
                     },
                     onFailure = { e ->
-                        Log.d(TAG,"RecachingShowcaseViewModel: Error fetching payment methods: ${e::class.simpleName}")
-                        // Keep using cached data
+                        Log.d(TAG, "RecachingShowcaseViewModel: Error reloading saved payment methods: ${e::class.simpleName}")
                     },
                 )
             } catch (e: Exception) {
-                Log.d(TAG,"RecachingShowcaseViewModel: Exception fetching payment methods: ${e::class.simpleName}")
+                Log.d(TAG, "RecachingShowcaseViewModel: Exception reloading saved payment methods: ${e::class.simpleName}")
             }
         }
     }

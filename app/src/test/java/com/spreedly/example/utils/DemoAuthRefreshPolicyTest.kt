@@ -1,5 +1,7 @@
 package com.spreedly.example.utils
 
+import com.spreedly.googlepay.GooglePayCheckoutException
+import com.spreedly.googlepay.GooglePayErrorCode
 import com.spreedly.sdk.ui.PaymentProcessingResult
 import com.spreedly.sdk.ui.PaymentResult
 import org.junit.Assert.assertFalse
@@ -7,6 +9,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DemoAuthRefreshPolicyTest {
+
+    @Test
+    fun `should close the open sheet only when the fresh auth could not be fetched`() {
+        // A sheet that stays open after a failed fetch keeps a wallet row that offers Google Pay with a spent set
+        assertTrue(shouldCloseSheetAfterAuthRefresh(refreshed = false, sheetOpen = true))
+        assertFalse(shouldCloseSheetAfterAuthRefresh(refreshed = false, sheetOpen = false))
+        assertFalse(shouldCloseSheetAfterAuthRefresh(refreshed = true, sheetOpen = true))
+        assertFalse(shouldCloseSheetAfterAuthRefresh(refreshed = true, sheetOpen = false))
+    }
 
     @Test
     fun `should refresh when SDK is not initialized`() {
@@ -64,6 +75,19 @@ class DemoAuthRefreshPolicyTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun `Google Pay failure consumes auth because its attempt may have spent the shared signed set`() {
+        // Given a Google Pay failure: its error type is UNKNOWN_ERROR, but the attempt may have reached Spreedly
+        val failure = PaymentResult.Failed(
+            message = "failed",
+            errorType = PaymentResult.Failed.ErrorType.UNKNOWN_ERROR,
+            originalError = GooglePayCheckoutException(GooglePayErrorCode.SHEET_ERROR, "failed"),
+        )
+
+        // Then the next checkout fetches a fresh set, which also releases the card form the sheet locked
+        assertTrue(shouldMarkAuthConsumedAfterPaymentResult(failure))
     }
 
     @Test

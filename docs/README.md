@@ -16,6 +16,7 @@
 | [ACH Bank Account](guides/ach-bank-account.md) | Tokenize bank accounts with pre-built UI, custom layout, or headless flow |
 | [Offsite Payments](guides/offsite-payments.md) | PayPal, Pix, Boleto via Chrome Custom Tabs |
 | [Click to Pay](guides/click-to-pay.md) | Mastercard Click to Pay / Unified Checkout via WebView |
+| [Google Pay](guides/google-pay.md) | Google Pay with Google's Pay button, tokenized in the sheet: one-time and recurring payments |
 | [Stripe APM](guides/stripe-apm.md) | iDEAL, Bancontact, EPS, P24, SEPA via Stripe |
 | [Stripe Radar](guides/stripe-radar.md) | Device fingerprinting for fraud detection via Stripe Radar |
 | [Braintree APM](guides/braintree-apm.md) | PayPal and Venmo via Braintree |

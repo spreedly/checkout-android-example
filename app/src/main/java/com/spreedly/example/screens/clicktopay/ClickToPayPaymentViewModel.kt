@@ -7,14 +7,16 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
-import com.spreedly.clicktopay.ClickToPaySavedCardsDetectorResult
-import com.spreedly.clicktopay.ClickToPayEvent
 import com.spreedly.clicktopay.ClickToPayCheckoutConfig
 import com.spreedly.clicktopay.ClickToPayCustomer
+import com.spreedly.clicktopay.ClickToPayEvent
 import com.spreedly.clicktopay.ClickToPayFlowPhase
+import com.spreedly.clicktopay.ClickToPaySavedCardsDetectorResult
 import com.spreedly.clicktopay.SpreedlyClickToPayCheckout
 import com.spreedly.clicktopay.tokenize.ClickToPayMetadata
+import com.spreedly.clicktopay.ui.ClickToPaySavedCardsDetectorController
 import com.spreedly.example.AuthService
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.screens.common.Product
 import com.spreedly.example.ui.theme.SampleThemePreset
@@ -25,7 +27,6 @@ import com.spreedly.hostedfields.utils.getDisplayValue
 import com.spreedly.sdk.Spreedly
 import com.spreedly.sdk.models.FormFieldType
 import com.spreedly.sdk.ui.PaymentProcessingResult
-import com.spreedly.clicktopay.ui.ClickToPaySavedCardsDetectorController
 import com.spreedly.validation.EmailValidator
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -733,8 +734,8 @@ class ClickToPayPaymentViewModel(
                 environmentKey = BuildConfig.ENVIRONMENT_KEY,
             ).fold(
                 onSuccess = { true },
-                onFailure = {
-                    _errorMessage.value = "Failed to get auth params"
+                onFailure = { e ->
+                    _errorMessage.value = e.demoBackendConfigurationMessage("Failed to get auth params")
                     false
                 },
             )

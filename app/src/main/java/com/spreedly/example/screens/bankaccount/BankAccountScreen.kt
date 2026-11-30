@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spreedly.app.R
 import com.spreedly.example.ui.theme.Spacing
+import com.spreedly.example.samplebackend.rememberSampleAppOwnerSecret
 import com.spreedly.example.viewmodel.bankAccountViewModel
 import com.spreedly.example.screens.common.BankAccountConfigPanel
 import com.spreedly.paymentsheet.SpreedlyBankAccountBottomSheet
@@ -320,6 +321,7 @@ fun BankAccountScreen(
         }
 
         val paymentFailedMsg = stringResource(R.string.bank_account_error)
+        val sampleOwner = rememberSampleAppOwnerSecret()
         SpreedlyBankAccountBottomSheet(
             sdk = sdk,
             show = showSheet,
@@ -330,6 +332,7 @@ fun BankAccountScreen(
                 FormFieldType.ROUTING_NUMBER(required = true),
                 FormFieldType.ACCOUNT_NUMBER(required = true),
             ),
+            metadata = sampleOwner.ownerMetadataAsAny(),
             onPaymentResult = { result ->
                 if (result is PaymentResult.Failed) {
                     coroutineScope.launch {

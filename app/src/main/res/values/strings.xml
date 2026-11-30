@@ -31,8 +31,8 @@
     <string name="shopping_cart">Shopping Cart</string>
     <string name="quick_and_secure_payment_processing">Quick and secure payment processing</string>
     <string name="security">Security</string>
-    <string name="bank_level_security">Bank-Level Security</string>
-    <string name="pci_dss_compliant_payment_processing">PCI DSS compliant payment processing</string>
+    <string name="bank_level_security">Secure payment fields</string>
+    <string name="pci_dss_compliant_payment_processing">Card details are tokenized by Spreedly</string>
     <string name="payment_token">Payment Token</string>
     <string name="real_sdk_with_auto_closing_bottom_sheet">• Real SDK with Auto-Closing Bottom Sheet</string>
     <string name="pure_java_implementation_with_xml">• Pure Java Implementation with XML</string>
@@ -102,6 +102,8 @@
     <string name="menu_item_braintree_payment_description">Braintree PayPal and Venmo payments with native SDK checkout flow</string>
     <string name="menu_item_clicktopay_demo_title">Click to Pay</string>
     <string name="menu_item_clicktopay_demo_description">Mastercard Click to Pay — present(), events, and tokenize (physical device recommended for OTP)</string>
+    <string name="menu_item_googlepay_payment_title">Google Pay</string>
+    <string name="menu_item_googlepay_payment_description">Google Pay config playground: environment, amount and button, tokenized in the Google Pay sheet (physical device with Google Pay)</string>
 
 
     <string name="menu_item_java_offsite_title">Java Offsite Payment</string>

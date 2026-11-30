@@ -19,6 +19,8 @@ class SdkSessionManager(
     /**
      * Fetch remote auth params, build init options, and call [Spreedly.init].
      *
+     * @param environmentKey Spreedly environment key; must match the certificate your [AuthService]
+     *   backend used when signing auth params (typically [com.spreedly.example.BuildConfig.ENVIRONMENT_KEY]).
      * @param forterSiteId Optional Forter Site ID for 3DS authentication.
      * @return [Result.success] on successful init, [Result.failure] otherwise.
      */

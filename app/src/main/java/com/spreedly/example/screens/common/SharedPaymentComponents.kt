@@ -98,11 +98,13 @@ fun PaymentStageIndicator(
 }
 
 /**
- * Shared provider selector (chips) for payment methods.
+ * Shared provider selector (chips) for payment methods. The chips share one row and wrap onto the next
+ * line when they do not fit, so a label is never squeezed.
  *
  * @param T Type of provider (e.g. OffsitePaymentMethodType or String for APM type names)
  * @param getLabel Maps provider to display label
  */
+@OptIn(ExperimentalLayoutApi::class)
 @SuppressLint("ComposeUnstableCollections")
 @Composable
 fun <T> PaymentProviderSelector(
@@ -113,9 +115,10 @@ fun <T> PaymentProviderSelector(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         providers.forEach { provider ->
             FilterChip(

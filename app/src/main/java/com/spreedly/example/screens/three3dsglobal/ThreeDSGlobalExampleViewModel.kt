@@ -1,8 +1,8 @@
 package com.spreedly.example.screens.three3dsglobal
 
 import android.annotation.SuppressLint
-import android.util.Log
 import android.content.Context
+import android.util.Log
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -10,10 +10,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
+import com.spreedly.example.DemoBackend
 import com.spreedly.example.api.PurchaseAPIClient
 import com.spreedly.example.api.PurchaseException
 import com.spreedly.example.api.PurchaseTransaction
 import com.spreedly.example.api.SCAAuthentication
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.models.DemoProducts
 import com.spreedly.example.models.Product
 import com.spreedly.example.models.SavedCard
@@ -27,8 +29,6 @@ import kotlinx.coroutines.launch
 
 /**
  * ViewModel for 3DS Payment Flow Demo
- *
- * Matches iOS implementation: ThreeDSPaymentFlowView.swift
  *
  * Flow:
  * 1. Load payment methods from API
@@ -53,7 +53,7 @@ class ThreeDSGlobalExampleViewModel(
     // Shared helpers
     private val sdkSessionManager = SdkSessionManager(AuthService())
 
-    // Products (mocked - same as iOS)
+    // Products (mocked)
     @SuppressLint("ComposeUnstableCollections")
     val products = DemoProducts.globalProducts
 
@@ -131,7 +131,7 @@ class ThreeDSGlobalExampleViewModel(
                 },
                 onFailure = { e ->
                     Log.d(TAG, "ThreeDSPaymentFlow: Failed to fetch auth parameters: ${e::class.simpleName}")
-                    _errorMessage.value = "Failed to initialize SDK"
+                    _errorMessage.value = e.demoBackendConfigurationMessage("Failed to initialize SDK")
                 },
             )
             _isInitializing.value = false
@@ -140,7 +140,6 @@ class ThreeDSGlobalExampleViewModel(
 
     /**
      * Setup subscriptions for 3DS challenge results.
-     * Matches iOS: setupSubscriptions()
      */
     private fun setupSubscriptions() {
         viewModelScope.launch {
@@ -196,7 +195,6 @@ class ThreeDSGlobalExampleViewModel(
 
     /**
      * Fetch payment methods from API.
-     * Matches iOS: fetchPaymentMethods()
      */
     private fun fetchPaymentMethods() {
         viewModelScope.launch {
@@ -204,93 +202,32 @@ class ThreeDSGlobalExampleViewModel(
             _errorMessage.value = null
 
             try {
-                // Fetch and sync payment methods from backend
                 paymentMethodRepository.fetchAndSyncPaymentMethods().fold(
                     onSuccess = { savedMethods ->
                         if (savedMethods.isEmpty()) {
-                            // No saved methods - initialize with mock data for testing
-                            paymentMethodRepository.initializeMockDataIfEmpty()
-                            val mockMethods = paymentMethodRepository.getSavedPaymentMethods()
-
-                            if (mockMethods.isEmpty()) {
-                                _errorMessage.value = "No saved payment methods. Please add cards first."
-                                _savedCards.value = emptyList()
-                            } else {
-                                // Convert mock methods to SavedCard models (take first 6 like iOS)
-                                val cards = mockMethods.take(6).map { method ->
+                            _errorMessage.value =
+                                "No saved payment methods. Save a card from another demo screen first."
+                            _savedCards.value = emptyList()
+                        } else {
+                            val cards =
+                                savedMethods.take(6).map { method ->
                                     SavedCard(
                                         id = method.token,
-                                        paymentMethodToken = method.token ?: "",
-                                        lastFourDigits = method.lastFourDigits ?: "****",
-                                        cardType = method.cardType?.replaceFirstChar { it.uppercase() } ?: "Card",
-                                        cardBrand = method.cardType?.lowercase() ?: "unknown",
+                                        paymentMethodToken = method.token,
+                                        lastFourDigits = method.lastFourDigits,
+                                        cardType = method.cardType.replaceFirstChar { it.uppercase() },
+                                        cardBrand = method.cardType.lowercase(),
                                         expiryMonth = method.expiryMonth?.toString()?.padStart(2, '0'),
                                         expiryYear = method.expiryYear?.toString(),
                                     )
                                 }
-                                _savedCards.value = cards
-                                Log.d(TAG, "ThreeDSPaymentFlow: Loaded ${cards.size} mock payment methods")
-                            }
-                        } else {
-                            // Convert to SavedCard models (take first 6 like iOS)
-                            val cards = savedMethods.take(6).map { method ->
-                                SavedCard(
-                                    id = method.token ?: "",
-                                    paymentMethodToken = method.token ?: "",
-                                    lastFourDigits = method.lastFourDigits ?: "****",
-                                    cardType = method.cardType?.replaceFirstChar { it.uppercase() } ?: "Card",
-                                    cardBrand = method.cardType?.lowercase() ?: "unknown",
-                                    expiryMonth = method.expiryMonth?.toString()?.padStart(2, '0'),
-                                    expiryYear = method.expiryYear?.toString(),
-                                )
-                            }
                             _savedCards.value = cards
-                            Log.d(TAG, "ThreeDSPaymentFlow: Loaded ${cards.size} payment methods from API")
+                            Log.d(TAG, "ThreeDSPaymentFlow: Loaded ${cards.size} saved payment methods locally")
                         }
                     },
-                    onFailure = { error: Throwable ->
-                        // Try to use cached data
-                        val cachedMethods = paymentMethodRepository.getSavedPaymentMethods()
-
-                        if (cachedMethods.isEmpty()) {
-                            // No cached data - initialize with mock data for testing
-                            paymentMethodRepository.initializeMockDataIfEmpty()
-                            val mockMethods = paymentMethodRepository.getSavedPaymentMethods()
-
-                            if (mockMethods.isNotEmpty()) {
-                                val cards = mockMethods.take(6).map { method ->
-                                    SavedCard(
-                                        id = method.token ?: "",
-                                        paymentMethodToken = method.token ?: "",
-                                        lastFourDigits = method.lastFourDigits ?: "****",
-                                        cardType = method.cardType?.replaceFirstChar { it.uppercase() } ?: "Card",
-                                        cardBrand = method.cardType?.lowercase() ?: "unknown",
-                                        expiryMonth = method.expiryMonth?.toString()?.padStart(2, '0'),
-                                        expiryYear = method.expiryYear?.toString(),
-                                    )
-                                }
-                                _savedCards.value = cards
-                                Log.d(TAG, "ThreeDSPaymentFlow: Using ${cards.size} mock payment methods (API error)")
-                            } else {
-                                _errorMessage.value = "Failed to load payment methods"
-                                _savedCards.value = emptyList()
-                            }
-                        } else {
-                            // Use cached data
-                            val cards = cachedMethods.take(6).map { method ->
-                                SavedCard(
-                                    id = method.token ?: "",
-                                    paymentMethodToken = method.token ?: "",
-                                    lastFourDigits = method.lastFourDigits ?: "****",
-                                    cardType = method.cardType?.replaceFirstChar { it.uppercase() } ?: "Card",
-                                    cardBrand = method.cardType?.lowercase() ?: "unknown",
-                                    expiryMonth = method.expiryMonth?.toString()?.padStart(2, '0'),
-                                    expiryYear = method.expiryYear?.toString(),
-                                )
-                            }
-                            _savedCards.value = cards
-                            Log.d(TAG, "ThreeDSPaymentFlow: Using ${cards.size} cached payment methods (API error)")
-                        }
+                    onFailure = {
+                        _errorMessage.value = "Failed to load saved payment methods"
+                        _savedCards.value = emptyList()
                     },
                 )
             } catch (e: Exception) {
@@ -304,7 +241,6 @@ class ThreeDSGlobalExampleViewModel(
 
     /**
      * Handle pay button tap.
-     * Matches iOS: handlePayButtonTap()
      */
     fun handlePayButtonTap() {
         val product = selectedProduct.value ?: return
@@ -329,7 +265,7 @@ class ThreeDSGlobalExampleViewModel(
                 // Create purchase API client (using same backend as AuthService)
                 val purchaseClient = PurchaseAPIClient(
                     config = PurchaseAPIClient.ServerConfig(
-                        baseURL = "https://checkout-web-sample-app-049a3c617015.herokuapp.com",
+                        baseURL = DemoBackend.baseUrl(),
                     ),
                 )
 
@@ -389,7 +325,7 @@ class ThreeDSGlobalExampleViewModel(
                 Log.d(TAG, "ThreeDSPaymentFlow: Network error: ${e.originalError::class.simpleName}")
             } catch (e: Exception) {
                 _isLoading.value = false
-                _errorMessage.value = "Purchase failed"
+                _errorMessage.value = e.demoBackendConfigurationMessage("Purchase failed")
                 Log.d(TAG, "ThreeDSPaymentFlow: Purchase failed: ${e::class.simpleName}")
             }
         }

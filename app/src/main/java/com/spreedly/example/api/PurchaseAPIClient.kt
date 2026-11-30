@@ -3,8 +3,11 @@ package com.spreedly.example.api
 import android.util.Log
 import com.spreedly.sdk.models.TransactionStatusResponse
 import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
@@ -15,6 +18,10 @@ import io.ktor.http.isSuccess
  *
  * Calls the merchant backend which proxies requests to Spreedly Core.
  * Used for 3DS purchase flows and offsite payment purchases.
+ *
+ * Sample app: [DemoBackendRedirectPolicy] may omit `redirect_url` on `/api/v1/purchase`
+ * and legacy `/offsite-purchase` when the omit flag is on and [ServerConfig.baseURL] is the
+ * Spreedly-hosted demo host.
  */
 class PurchaseAPIClient(
     private val config: ServerConfig,
@@ -53,34 +60,15 @@ class PurchaseAPIClient(
             amount = amount,
             currencyCode = currencyCode,
             paymentMethodToken = paymentMethodToken,
-            redirectUrl = redirectUrl,
+            redirectUrl = DemoBackendRedirectPolicy.redirectUrlForBackend(redirectUrl, config.baseURL),
             attempt3dsecure = attempt3dsecure,
         )
 
-        return try {
-            val response = client.post(url) {
-                contentType(ContentType.Application.Json)
-                setBody(request)
-            }
-
-            val responseBody = response.bodyAsText()
-
-            if (!response.status.isSuccess()) {
-                val errorMessage = parseErrorMessage(responseBody, response.status.value, "Purchase")
-                throw PurchaseException.ServerError(
-                    statusCode = response.status.value,
-                    message = errorMessage,
-                    rawResponse = responseBody,
-                )
-            }
-
-            purchaseJson.decodeFromString<PurchaseResponse>(responseBody)
-        } catch (e: PurchaseException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Purchase network error", e)
-            throw PurchaseException.NetworkError(e)
-        }
+        return execute(
+            label = "Purchase",
+            errorMessage = ::parseErrorMessage,
+            send = { client.post(url) { jsonBody(request) } },
+        ) { purchaseJson.decodeFromString<PurchaseResponse>(it) }
     }
 
     /**
@@ -113,35 +101,16 @@ class PurchaseAPIClient(
             paymentMethodToken = paymentMethodToken,
             amount = amount,
             currencyCode = currencyCode,
-            redirectUrl = redirectUrl,
+            redirectUrl = DemoBackendRedirectPolicy.redirectUrlForBackend(redirectUrl, config.baseURL),
             callbackUrl = callbackUrl,
             channel = channel,
         )
 
-        return try {
-            val response = client.post(url) {
-                contentType(ContentType.Application.Json)
-                setBody(request)
-            }
-
-            val responseBody = response.bodyAsText()
-
-            if (!response.status.isSuccess()) {
-                val errorMessage = parseSpreedlyErrorMessage(responseBody, response.status.value, "Offsite purchase")
-                throw PurchaseException.ServerError(
-                    statusCode = response.status.value,
-                    message = errorMessage,
-                    rawResponse = responseBody,
-                )
-            }
-
-            purchaseJson.decodeFromString(responseBody)
-        } catch (e: PurchaseException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Offsite purchase network error", e)
-            throw PurchaseException.NetworkError(e)
-        }
+        return execute(
+            label = "Offsite purchase",
+            errorMessage = ::parseSpreedlyErrorMessage,
+            send = { client.post(url) { jsonBody(request) } },
+        ) { purchaseJson.decodeFromString<SpreedlyPurchaseResponse>(it) }
     }
 
     /**
@@ -159,31 +128,45 @@ class PurchaseAPIClient(
     suspend fun complete(transactionToken: String): TransactionStatusResponse {
         val url = "${config.baseURL}/api/v1/transactions/$transactionToken/complete"
 
-        return try {
-            val response = client.post(url) {
-                contentType(ContentType.Application.Json)
-                setBody(emptyMap<String, String>())
-            }
+        return execute(
+            label = "Complete",
+            errorMessage = ::parseErrorMessage,
+            send = { client.post(url) { jsonBody(emptyMap<String, String>()) } },
+        ) { purchaseJson.decodeFromString<TransactionStatusResponse>(it) }
+    }
 
+    private inline fun <reified T : Any> HttpRequestBuilder.jsonBody(body: T) {
+        contentType(ContentType.Application.Json)
+        setBody(body)
+    }
+
+    /**
+     * Sends one request and maps the answer: a non-success status becomes [PurchaseException.ServerError] with the
+     * message [errorMessage] reads from the body, any other failure becomes [PurchaseException.NetworkError].
+     */
+    private suspend fun <T> execute(
+        label: String,
+        errorMessage: (body: String, statusCode: Int, context: String) -> String,
+        send: suspend () -> HttpResponse,
+        parse: (String) -> T,
+    ): T =
+        try {
+            val response = send()
             val responseBody = response.bodyAsText()
-
             if (!response.status.isSuccess()) {
-                val errorMessage = parseErrorMessage(responseBody, response.status.value, "Complete")
                 throw PurchaseException.ServerError(
                     statusCode = response.status.value,
-                    message = errorMessage,
+                    message = errorMessage(responseBody, response.status.value, label),
                     rawResponse = responseBody,
                 )
             }
-
-            purchaseJson.decodeFromString(responseBody)
+            parse(responseBody)
         } catch (e: PurchaseException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Complete network error", e)
+            Log.w(TAG, "$label network error: ${e::class.simpleName}")
             throw PurchaseException.NetworkError(e)
         }
-    }
 
     /**
      * Parse error message from the merchant backend's error response formats.

@@ -60,10 +60,8 @@ import com.spreedly.threeds.ui.ThreeDSChallengeSheet
 /**
  * 3DS Payment Flow Screen
  *
- * Matches iOS implementation: ThreeDSPaymentFlowView.swift
- *
  * Features:
- * - Product selection (6 products matching iOS)
+ * - Product selection (6 products)
  * - Payment method selection (loaded from API)
  * - Pay button (enabled when both selected)
  * - Automatic 3DS challenge flow
@@ -143,7 +141,7 @@ fun ThreeDSExampleScreen(
         }
 
         // Unified 3DS Challenge UI (works for BOTH Global and Gateway-Specific flows!)
-        // This matches iOS SDK's DoChallengeIfNeeded approach
+        // This follows the SDK's challenge-if-needed approach
         ThreeDSChallengeSheet(sdk = sdk)
     }
 }
@@ -367,7 +365,7 @@ private fun PaymentMethodSelectionSection(
                 ),
             ) {
                 Text(
-                    text = "No saved payment methods. Please add cards first.",
+                    text = "No saved payment methods. Save a card from another demo screen first.",
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onErrorContainer,

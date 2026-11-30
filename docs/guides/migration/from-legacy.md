@@ -88,14 +88,30 @@ Your server needs an endpoint that generates these parameters. At a high level:
 POST /api/v1/auth/params
 
 1. Generate a unique nonce (UUID or similar)
-2. Get the current UTC timestamp
-3. Retrieve your certificate_token from Spreedly
-4. Create an HMAC-SHA256 signature using your Spreedly API secret:
-     signature = HMAC-SHA256(secret, nonce + timestamp + certificate_token)
+2. Get the current UTC timestamp in seconds
+3. Use the certificate token Spreedly returned when you uploaded your certificate
+4. Sign nonce + timestamp + certificate_token with that certificate's private key
+   (RSA-SHA256), then Base64-encode the result:
+     signature = Base64(Sign_SHA256(private_key, nonce + timestamp + certificate_token))
 5. Return JSON: { nonce, signature, certificate_token, timestamp }
 ```
 
-Never generate these values in client-side code. The API secret must stay on your server.
+The API access secret is not an input to the signature. Keep it on your server for server-only
+calls, such as uploading the certificate or HTTP basic auth on a direct API create. A signature
+built with that secret, including HMAC-SHA256, is rejected once secure tokenization is on.
+See [Spreedly tokenization](https://developer.spreedly.com/docs/tokenization).
+
+Never generate the nonce, timestamp, or signature in the app. The certificate private key and the
+API access secret stay on your server.
+
+### Enable secure tokenization (required)
+
+Generating auth details is not enough on its own. You must also turn on secure tokenization for
+each environment you integrate in the Spreedly app (**Environment settings → Security → Enhanced
+Security → Enable secure tokenization**). Enable it in staging and production separately. Confirm
+your app sends valid signed auth details before you save the setting. See
+[Enable secure tokenization](../getting-started.md#enable-secure-tokenization-required) for the
+full checklist, the optional **Payment method submission** setting, and the deprecation timeline.
 
 ---
 
@@ -608,7 +624,7 @@ The Checkout SDK includes features not available in the old SDK or WebView appro
 | Stripe Radar fraud sessions | [Stripe Radar](../stripe-radar.md) |
 | Theming and dark mode | [Theme and Styling](../theme-and-styling.md) |
 | Screen capture protection | [Security](../security.md) |
-| Built-in telemetry (Datadog) | [Datadog Integration](../../development/DATADOG_INTEGRATION.md) |
+| Built-in telemetry (Datadog) | [Privacy Policy](../privacy-policy.md) |
 
 For gateway-specific 3DS timing, Braintree behavior, and `/complete` handling, see [3DS Gateway-Specific](../3ds-gateway-specific.md).
 
@@ -744,7 +760,7 @@ Complete checklist of SDK APIs available to merchants. Use this to confirm you'v
 | `allowBlankName` / `allowBlankDate` / `allowExpiredDate` | Validation relaxation |
 | `config: PaymentSheetConfig` | Colors and legacy display (deprecated for `displayConfig`) |
 | `displayConfig: PaymentSheetDisplayConfig` | `enableAutofill`, `cardNumberFormat` (seeds sheet on open) |
-| `coreFieldLabels: PaymentSheetCoreFieldLabels?` | Core card field labels/placeholders (iOS `DropInCoreFieldLabels` parity) |
+| `coreFieldLabels: PaymentSheetCoreFieldLabels?` | Core card field labels/placeholders |
 
 **Not available on Express** (use headless `SPLTextField` if needed):
 - `onFieldStateChange` per-field callbacks
@@ -866,7 +882,7 @@ HostedFieldsJavaHelper.setupContent(composeView, sdk, state -> {
 });
 ```
 
-### External mask toggle (iframe / iOS pattern)
+### External mask toggle (iframe pattern)
 
 The iframe has **no eye icon** inside the number or CVV iframes. Mask/reveal is **merchant-owned UI** outside the fields, calling **`Spreedly.setNumberFormat(...)`** or **`Spreedly.toggleMask()`** on the main thread. The Spreedly example app uses this pattern (not the in-field SDK toggle).
 
@@ -945,7 +961,7 @@ Button(onClick = { sdk.toggleMask() }) { Text("toggleMask()") }
 | If you previously used… | Use this in Android SDK… | Notes | Status |
 |---------------------------|---------------------------|-------|--------|
 | `Spreedly.tokenizeCreditCard()` | `sdk.createCreditCard(…)` / `createPaymentMethod(…)` + collect `sdk.paymentResultFlow` | Optional **`eligibleForCardUpdater`** argument on `createCreditCard` / `createPaymentMethod` maps to JSON `eligible_for_card_updater` when non-null; omitted when `null` (matches API `encodeDefaults = false`). Alternatively set `"eligible_for_card_updater"` in **`metadata`** as `"true"` / `"false"` if you prefer the metadata-only path. | Parity |
-| `Spreedly.reload()` | `sdk.resetPaymentState()` clears form values + validation display + scheme context + **`hostedCardDisplayState`** defaults; fetch **new** signed auth and call **`sdk.init(SpreedlySDKInitOptions(...))`** again for a fresh signing bundle. | Unlike iframe `reload()` (DOM remount), Android keeps one `Spreedly` instance — **init** rotates signing; `resetPaymentState` alone does not. Successful **`createCreditCard`** calls **`resetPaymentFormPreservingDisplayConfig()`** (fields only, mask/format kept — iOS parity). **`createPaymentMethod`** does not auto-reset. Use **`resetPaymentState()`** when you need display wiped. For rotation / config changes on express sheets, call **`preservePaymentStateOnNextShow()`** before the sheet re-opens to skip the next form reset. | Platform |
+| `Spreedly.reload()` | `sdk.resetPaymentState()` clears form values + validation display + scheme context + **`hostedCardDisplayState`** defaults; fetch **new** signed auth and call **`sdk.init(SpreedlySDKInitOptions(...))`** again for a fresh signing bundle. | Unlike iframe `reload()` (DOM remount), Android keeps one `Spreedly` instance — **init** rotates signing; `resetPaymentState` alone does not. Successful **`createCreditCard`** calls **`resetPaymentFormPreservingDisplayConfig()`** (fields only, mask/format kept). **`createPaymentMethod`** does not auto-reset. Use **`resetPaymentState()`** when you need display wiped. For rotation / config changes on express sheets, call **`preservePaymentStateOnNextShow()`** before the sheet re-opens to skip the next form reset. | Platform |
 | `Spreedly.removeHandlers()` / `off` | Cancel coroutine collectors (`viewModelScope` / `lifecycleScope`) | No global event bus on Android. | Platform |
 
 ### Recache, errors, 3DS, telemetry
@@ -965,7 +981,7 @@ Button(onClick = { sdk.toggleMask() }) { Text("toggleMask()") }
 | If you previously used… | Use this in Android SDK… | Notes | Status |
 |---------------------------|---------------------------|-------|--------|
 | iframe `feed.xml` / web changelog habits | [CHANGELOG](../../CHANGELOG.md) + GitHub Packages release | Optional RSS/XML feed is **not** published from this repo today. | Gap |
-| TypeScript / `@types` | Kotlin sources + Dokka (`./gradlew generateApiDocs`) | Types ship with the library; use IDE or generated HTML. | Platform |
+| TypeScript / `@types` | Kotlin API (KDoc) | Types ship with the library; use IDE navigation and inline documentation. | Platform |
 
 ---
 
@@ -978,6 +994,7 @@ Button(onClick = { sdk.toggleMask() }) { Text("toggleMask()") }
 - [ ] No `SpreedlyClient` references: search for `SpreedlyClient` -- zero results
 - [ ] No `CreditCardInfo` or `SpreedlySecureOpaqueString` references -- zero results
 - [ ] Auth params fetched from backend, not hardcoded: no API secret in app code
+- [ ] Secure tokenization enabled in [app.spreedly.com](https://app.spreedly.com) for each environment (staging and production) — see [Enable secure tokenization](../getting-started.md#enable-secure-tokenization-required)
 - [ ] ProGuard/R8 rules added (if using custom ProGuard config)
 - [ ] End-to-end payment flow works with test card `4111111111111111`
 - [ ] Token received and processed on backend
@@ -989,4 +1006,4 @@ Button(onClick = { sdk.toggleMask() }) { Text("toggleMask()") }
 - [Testing Guide](../testing-guide.md) -- Test cards, environment setup, flow-by-flow procedures
 - [Troubleshooting](../troubleshooting.md) -- Symptom-based debugging across all payment flows
 - [Getting Started](../getting-started.md) -- Full setup walkthrough for new integrations
-- [Spreedly Support](https://spreedly.com/support/) -- Open a ticket if you need migration assistance
+- [Spreedly Support](https://support.spreedly.com/) -- Open a ticket if you need migration assistance

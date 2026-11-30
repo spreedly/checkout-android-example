@@ -2,6 +2,13 @@
 
 Build payment forms that combine Spreedly's secure SPL text fields with custom-validated fields. The SDK is designed to **minimize PAN/CVV exposure** in your app process; merchants confirm PCI scope with their QSA/acquirer.
 
+## Prerequisites
+
+1. Complete [Getting Started](getting-started.md) (installation, SDK initialization, and
+   [Enable secure tokenization (required)](getting-started.md#enable-secure-tokenization-required)).
+2. Dependencies: `checkout-payments-core`, `checkout-hostedfields`, and optionally
+   `checkout-paymentsheet` (see [Getting Started — Install](getting-started.md#1-install)).
+
 ## Overview
 
 The custom payment forms approach uses a hybrid architecture:
@@ -189,7 +196,7 @@ Validators do **not** run on ACH (`createBankAccount`), recache, or `areAllField
 
 **Submit snapshot:** Custom validators run inside `createCreditCard` using the same **present-field snapshot** as tokenize (mounted catalogue fields merged with `additionalFields`). Pass the same `additionalFields` to tokenize as you use for blur so cross-field rules evaluate consistently; `formFields` controls which hosted fields are included in the snapshot.
 
-**Present-field edge cases (iOS parity):**
+**Present-field edge cases:**
 
 | Situation | Validator runs? |
 |-----------|-----------------|
@@ -205,7 +212,7 @@ Cross-field rules (for example zip keyed off country) need the dependency field 
 
 **Return shape:** `CustomValidationResult(isValid, errorMessage?)` only. On tokenize failure, `PaymentResult.Failed`, logs, and telemetry use a **generic SDK message** — merchant `errorMessage` is never forwarded there. Custom-validator error telemetry uses `reason` values `threw`, `malformed`, or `fields_oversized` (metadata only; no merchant text).
 
-The `fields` callback argument is a **sparse present-field snapshot** (iOS parity): only allowlisted [AdditionalField] keys in the current evaluation map are included — mounted catalogue values merged with submit `additionalFields` at tokenize/preflight, or mounted values plus the blurred field overlay at blur. Keys not on the form and not in submit `additionalFields` are **omitted** (validators for those keys are not invoked). Use `fields[AdditionalField.COUNTRY].orEmpty()` or `fieldValue()`. **Breaking (Unreleased):** recompile validators after upgrading — the map type changed from `Map<String, String>` to `Map<AdditionalField, String>` (see [CHANGELOG](../CHANGELOG.md)).
+The `fields` callback argument is a **sparse present-field snapshot**: only allowlisted [AdditionalField] keys in the current evaluation map are included — mounted catalogue values merged with submit `additionalFields` at tokenize/preflight, or mounted values plus the blurred field overlay at blur. Keys not on the form and not in submit `additionalFields` are **omitted** (validators for those keys are not invoked). Use `fields[AdditionalField.COUNTRY].orEmpty()` or `fieldValue()`.
 
 **Snapshot merge precedence (tokenize / preflight):** Mounted catalogue field values always win over `additionalFields` for the same key — even when the hosted value is blank. This mirrors tokenize hosted-wins semantics: if a field is mounted, its value is authoritative and `additionalFields` cannot override it. If a key is **not** mounted, `additionalFields` supplies the value. For the combined `NAME` field (`NameFieldDisplayMode.SINGLE_FIELD`), the snapshot derives `first_name` and `last_name` by parsing `nameOnCard` — the same logic tokenize uses — so custom validators always see a consistent split regardless of how the name was entered. Pass `additionalFields` to supply values for fields that are not mounted (e.g. a country picker rendered outside the payment sheet); do not rely on it to override a mounted field.
 
@@ -227,7 +234,8 @@ Spreedly.addValidation(AdditionalField.ZIP_CODE) { value, fields ->
     CustomValidationResult(valid, if (valid) null else "Invalid postal code")
 }
 
-// Instance-scoped (preferred when you hold a Spreedly reference):
+// Instance-scoped (preferred when you hold a Spreedly reference);
+// requires `import com.spreedly.sdk.addValidation`:
 sdk.addValidation(AdditionalField.STATE, ::validateState)
 
 // String wire keys still work (web parity):
@@ -407,7 +415,7 @@ Spreedly.addValidation(AdditionalField.ZIP_CODE, (value, fields) -> {
     return new CustomValidationResult(valid, valid ? null : "Invalid postal code");
 });
 
-// Later, on the same Spreedly instance:
+// Later:
 Spreedly.removeValidation(AdditionalField.ZIP_CODE);
 ```
 
