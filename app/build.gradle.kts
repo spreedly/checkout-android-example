@@ -36,7 +36,7 @@ val backendBasicAuthUser = apiKeys.getProperty("backendBasicAuthUser") ?: ""
 val backendBasicAuthPassword = apiKeys.getProperty("backendBasicAuthPassword") ?: ""
 
 // Canonical Spreedly-hosted sample URL (only line allowed to embed the full host in app/build.gradle.kts).
-val spreedlyHostedSampleDemoBackendCanonicalUrl = "https://" + "checkout." + "spreedly-demo.dev"
+val spreedlyHostedSampleDemoBackendCanonicalUrl = "https://" + "checkout." + "spreedly-demo.app"
 
 fun isSpreedlyHostedSampleDemoBackend(url: String): Boolean {
     val configured = url.trim().trimEnd('/')

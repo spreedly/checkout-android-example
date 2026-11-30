@@ -108,7 +108,13 @@ class BottomSheetPaymentViewModel(
     }
 
     private fun claimSharedInstance() {
-        if (Spreedly.getInstance() === sdk) return
+        // shared() is the public accessor; it throws only when no instance exists yet.
+        val shared = try {
+            Spreedly.shared()
+        } catch (_: IllegalStateException) {
+            null
+        }
+        if (shared === sdk) return
         DemoOptionalFieldValidators.clear(sdk)
         paymentResultJob?.cancel()
         authSession.resetObserverRegistration()

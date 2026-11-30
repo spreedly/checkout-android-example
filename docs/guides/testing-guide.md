@@ -292,7 +292,7 @@ See the [Privacy Policy](privacy-policy.md) for what is sent. For telemetry trou
 
 The SDK includes a demo app (the `:app` module) with screens for every payment flow. This is the fastest way to verify SDK behavior end-to-end.
 
-1. Clone the repo and create `apikeys.properties` with your credentials. For the default sample backend (`https://checkout.spreedly-demo.dev`), set a real `environmentKey` (the one your sample backend signs with), plus `backendBasicAuthUser` and `backendBasicAuthPassword` when your team provides them (see [Demo backend](#demo-backend)). To use your own backend, change `demoBackendUrl` in `app/build.gradle.kts`.
+1. Clone the repo and create `apikeys.properties` with your credentials. For the default sample backend (`https://checkout.spreedly-demo.app`), set a real `environmentKey` (the one your sample backend signs with), plus `backendBasicAuthUser` and `backendBasicAuthPassword` when your team provides them (see [Demo backend](#demo-backend)). To use your own backend, change `demoBackendUrl` in `app/build.gradle.kts`.
 2. Open in Android Studio, select the `developmentDebug` build variant
 3. Run on an emulator or device
 
@@ -300,7 +300,7 @@ Available demo screens: Payment Bottom Sheet, Reusable Payment Bottom Sheet, Bas
 
 ### Demo backend
 
-The demo app never calls the Spreedly Core API with your API secret. It calls a merchant backend at the base URL in `demoBackendUrl`, near the top of `app/build.gradle.kts`, and that backend calls Spreedly. The default is `https://checkout.spreedly-demo.dev` (Spreedly's Fastly-fronted sample). That host expects HTTP Basic auth on backend calls — set `backendBasicAuthUser` and `backendBasicAuthPassword` in `apikeys.properties` (see below). For your own integration, change `demoBackendUrl` to your backend host:
+The demo app never calls the Spreedly Core API with your API secret. It calls a merchant backend at the base URL in `demoBackendUrl`, near the top of `app/build.gradle.kts`, and that backend calls Spreedly. The default is `https://checkout.spreedly-demo.app` (Spreedly's Fastly-fronted sample). That host expects HTTP Basic auth on backend calls — set `backendBasicAuthUser` and `backendBasicAuthPassword` in `apikeys.properties` (see below). For your own integration, change `demoBackendUrl` to your backend host:
 
 ```kotlin
 val demoBackendUrl = "https://backend.example.com"
