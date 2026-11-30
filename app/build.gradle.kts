@@ -31,7 +31,7 @@ val apiKeys =
 // Base URL of the merchant backend the demo app calls for auth params, saved payment methods and
 // purchases. Change it to your own backend host; see "Demo backend" in
 // docs/guides/testing-guide.md.
-val demoBackendUrl = "https://checkout.spreedly-demo.dev"
+val demoBackendUrl = "https://checkout.spreedly-demo.app"
 val backendBasicAuthUser = apiKeys.getProperty("backendBasicAuthUser") ?: ""
 val backendBasicAuthPassword = apiKeys.getProperty("backendBasicAuthPassword") ?: ""
 
