@@ -32,7 +32,7 @@ class DemoSdkAuthSession(
         environmentKey: String,
         isInitializing: MutableStateFlow<Boolean>,
         registerObserversIfNeeded: () -> Unit,
-        onFailure: suspend () -> Unit = {},
+        onFailure: suspend (Throwable) -> Unit = {},
     ): Boolean {
         isInitializing.value = true
         return try {
@@ -48,9 +48,7 @@ class DemoSdkAuthSession(
                         }
                     },
                 )
-            if (result.isFailure) {
-                onFailure()
-            }
+            result.exceptionOrNull()?.let { onFailure(it) }
             result.isSuccess && sdk.isInitialized
         } finally {
             isInitializing.value = false
@@ -66,6 +64,14 @@ class DemoSdkAuthSession(
         if (shouldMarkAuthConsumedAfterSubmit(result)) {
             coordinator.markAuthConsumed()
         }
+    }
+
+    /**
+     * A wallet attempt failed while the payment sheet is open. It may have spent the signed set the card form shares,
+     * so the next refresh fetches a fresh one.
+     */
+    fun onWalletAttemptFailed() {
+        coordinator.markAuthConsumed()
     }
 
     fun onTerminalPaymentResult(result: PaymentResult) {

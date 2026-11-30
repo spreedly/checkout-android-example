@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.spreedly.example.samplebackend.rememberSampleAppOwnerSecret
+import com.spreedly.example.samplebackend.withSampleAppOwner
 import com.spreedly.example.ui.components.RetokenizeCard
 import com.spreedly.example.ui.theme.Spacing
 import com.spreedly.example.viewmodel.flexibleExpiryViewModel
@@ -65,6 +67,7 @@ fun FlexibleExpiryScreen(
 ) {
     val sdk = viewModel.sdk
     val snackbarHostState = viewModel.snackbarHostState
+    val sampleOwner = rememberSampleAppOwnerSecret()
     val scrollState = rememberScrollState()
 
     val isInitializing by viewModel.isInitializing.collectAsState()
@@ -587,7 +590,7 @@ fun FlexibleExpiryScreen(
                                     useSeparateFields -> "4"
                                     else -> "3"
                                 },
-                            ),
+                            ).withSampleAppOwner(sampleOwner),
                         retainOnSuccess = shouldRetainPaymentMethod,
                         beforeSubmit = { viewModel.ensureFreshAuthBeforePayment() },
                     )

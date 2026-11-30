@@ -65,6 +65,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spreedly.app.R
+import com.spreedly.example.samplebackend.rememberSampleAppOwnerSecret
+import com.spreedly.example.samplebackend.withSampleAppOwner
 import com.spreedly.example.ui.components.RetokenizeCard
 import com.spreedly.example.screens.basiccheckout.SimpleInputField
 import com.spreedly.example.ui.components.SavedPaymentMethodsList
@@ -94,6 +96,7 @@ fun RecachingShowcaseScreen(
     val sdk = viewModel.sdk
     val snackbarHostState = viewModel.snackbarHostState
     val coroutineScope = rememberCoroutineScope()
+    val sampleOwner = rememberSampleAppOwnerSecret()
     val scrollState = rememberScrollState()
 
     val isInitializing by viewModel.isInitializing.collectAsState()
@@ -684,7 +687,7 @@ fun RecachingShowcaseScreen(
                                                     mapOf(
                                                         "checkout_type" to "recaching_showcase",
                                                         "timestamp" to "${System.currentTimeMillis()}",
-                                                    ),
+                                                    ).withSampleAppOwner(sampleOwner),
                                                 retainOnSuccess = shouldRetainPaymentMethod,
                                             )
 

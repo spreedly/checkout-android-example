@@ -570,19 +570,20 @@ The new system is backward compatible, so you can migrate gradually by first usi
 | Symptom | Likely cause | What to try |
 |---------|--------------|-------------|
 | Gradle cannot resolve `com.spreedly:checkout-*` | Missing or invalid GitHub Packages credentials | Confirm PAT has `read:packages`; see [Getting Started § Install](getting-started.md#1-install) |
-| `sdk.init` fails immediately | Expired or reused signed auth params | Issue **fresh** nonce/signature/timestamp/certificate from your backend per payment session |
-| `UNAUTHORIZED` / auth errors | Wrong or revoked credentials | Rotate signing keys on the server; confirm `environmentKey` matches Spreedly |
+| `sdk.init()` fails immediately | `environmentKey`, `nonce`, `signature`, `certificateToken`, or `timestamp` is blank | `sdk.init()` throws locally; it never calls Spreedly. Fill in all five fields with fresh values from your backend; see [Troubleshooting](troubleshooting.md#signed-auth-rejected-on-create) |
+| Create rejected | Expired, reused, or invalid signature | `sdk.init()` does not call Spreedly. The card, ACH, offsite, or merchant-called `SpreedlyClickToPayCheckout.tokenize()` create reuses the nonce, signature, timestamp, and certificate token from the last `sdk.init()` call — issuing fresh values from your backend is not enough on its own. Call `sdk.init()` again with the fresh values, then resubmit. The `present()` wallet checkout tokenizes automatically on completion instead, with no merchant-triggered resubmit — register `SpreedlyClickToPayCheckout.setAutoTokenizeAuthRefresher` so it runs before that auto-tokenize; see [Click to Pay § Troubleshooting](click-to-pay.md#troubleshooting). Recache does not send the session signature. See [Troubleshooting](troubleshooting.md#authentication-errors-after-enabling-secure-tokenization) |
+| `UNAUTHORIZED` / auth errors | Wrong or revoked credentials | Rotate signing keys on the server; confirm `environmentKey` matches Spreedly; if this started after you turned on **Enable secure tokenization**, see [Troubleshooting](troubleshooting.md#authentication-errors-after-enabling-secure-tokenization) |
 | `ACCOUNT_INACTIVE` | Live card in test environment | Use Spreedly test cards or activate the environment |
 | Timeouts / `NETWORK_ERROR` | Device or API connectivity | Retry with backoff for transient errors; see [Error Recovery and Retry Logic](#error-recovery-and-retry-logic) |
 
-For SDK log delivery issues (Datadog), see [DATADOG_INTEGRATION.md § Troubleshooting](../development/DATADOG_INTEGRATION.md#troubleshooting).
+For SDK log delivery issues (Datadog), see [Troubleshooting](troubleshooting.md).
 
 ### What you can share with Spreedly Support
 
-**OK to share:** SDK version, approximate time (UTC), masked `environment_key` (first 4 chars only if you log it), `session_id` from Datadog global attributes (if you use SDK telemetry), `PaymentResult.Failed` `errorType` / `apiError`, HTTP status if shown, device OS level.
+**OK to share:** SDK version, approximate time (UTC), `environment_key`, `PaymentResult.Failed` `errorType` / `apiError`, HTTP status if shown, device OS level.
 
-**Never share:** Full card number, CVV, full `environmentKey`, raw `rawErrorResponse` if it could contain tokens or PII, complete auth signatures or certificate tokens.
+**Never share:** Full card number, CVV, raw `rawErrorResponse` if it could contain tokens or PII, complete auth signatures or certificate tokens.
 
 ### When to contact support
 
-Open a ticket via [Spreedly Support](https://spreedly.com/support/) after you have confirmed credentials, a fresh init payload, and a minimal repro (or merchant logs scoped as above). Include integration guide references you followed ([Getting Started](getting-started.md), [Security](security.md)).
+Open a ticket via [Spreedly Support](https://support.spreedly.com/) after you have confirmed credentials, a fresh init payload, and a minimal repro (or merchant logs scoped as above). Include integration guide references you followed ([Getting Started](getting-started.md), [Security](security.md)).

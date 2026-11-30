@@ -1,5 +1,6 @@
 package com.spreedly.example.api
 
+import com.spreedly.app.BuildConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -25,12 +26,12 @@ import org.robolectric.RobolectricTestRunner
 class SpreedlyPurchaseAPIClientTest {
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
 
-    private fun createClient(engine: MockEngine): SpreedlyPurchaseAPIClient {
+    private fun createClient(engine: MockEngine, baseUrl: String = TEST_BASE_URL): SpreedlyPurchaseAPIClient {
         val httpClient = HttpClient(engine) {
             install(ContentNegotiation) { json(purchaseJson) }
             expectSuccess = false
         }
-        return SpreedlyPurchaseAPIClient(client = httpClient)
+        return SpreedlyPurchaseAPIClient(client = httpClient, baseUrl = baseUrl)
     }
 
     // ========================================================================
@@ -79,10 +80,7 @@ class SpreedlyPurchaseAPIClientTest {
     fun `purchase should use create-purchase endpoint`() = runTest {
         // Given
         val engine = MockEngine { request ->
-            assertTrue(
-                "URL should use create-purchase endpoint",
-                request.url.toString().contains("/api/v1/create-purchase"),
-            )
+            assertEquals("$TEST_BASE_URL/api/v1/create-purchase", request.url.toString())
             respond(OFFSITE_PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
         }
         val client = createClient(engine)
@@ -104,6 +102,41 @@ class SpreedlyPurchaseAPIClientTest {
 
         // When
         client.purchase(gateway = "paypal", paymentMethodToken = "pm", amount = 100, redirectUrl = TEST_REDIRECT_URL)
+    }
+
+    @Test
+    fun `purchase should apply redirect_url policy in request body`() = runTest {
+        // Given
+        val engine = MockEngine { request ->
+            val body = (request.body as TextContent).text
+            if (DemoBackendRedirectPolicy.shouldOmitRedirectForBackend(TEST_BASE_URL)) {
+                assertFalse("Should omit redirect_url", body.contains("redirect_url"))
+            } else {
+                assertTrue("Should contain redirect_url", body.contains("redirect_url"))
+                assertTrue("Should contain redirect value", body.contains(TEST_REDIRECT_URL))
+            }
+            respond(OFFSITE_PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
+        }
+        val client = createClient(engine)
+
+        // When
+        client.purchase(paymentMethodToken = "pm", amount = 100, redirectUrl = TEST_REDIRECT_URL)
+    }
+
+    @Test
+    fun `purchase should omit redirect when base is Spreedly hosted demo`() = runTest {
+        val demoBase = BuildConfig.DEMO_BACKEND_URL
+        val engine = MockEngine { request ->
+            val body = (request.body as TextContent).text
+            if (DemoBackendRedirectPolicy.shouldOmitRedirectForBackend(demoBase)) {
+                assertFalse("Should omit redirect_url", body.contains("redirect_url"))
+            } else {
+                assertTrue("Should contain redirect_url", body.contains("redirect_url"))
+            }
+            respond(OFFSITE_PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
+        }
+        val client = createClient(engine, baseUrl = demoBase)
+        client.purchase(paymentMethodToken = "pm", amount = 100, redirectUrl = TEST_REDIRECT_URL)
     }
 
     @Test
@@ -152,12 +185,80 @@ class SpreedlyPurchaseAPIClientTest {
             fail("Should throw PurchaseException.NetworkError")
         } catch (e: PurchaseException.NetworkError) {
             assertNotNull(e.originalError)
+            assertEquals("Purchase failed", e.purchaseErrorMessage("Purchase failed"))
         }
+    }
+
+    @Test
+    fun `purchase should keep a path prefix in the base URL`() = runTest {
+        // Given
+        val engine = MockEngine { request ->
+            assertEquals("$TEST_BASE_URL/demo/api/v1/create-purchase", request.url.toString())
+            respond(OFFSITE_PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
+        }
+        val client = createClient(engine, baseUrl = "$TEST_BASE_URL/demo")
+
+        // When
+        client.purchase(paymentMethodToken = "pm", amount = 100, redirectUrl = TEST_REDIRECT_URL)
+    }
+
+    @Test
+    fun `purchase should strip a trailing slash from the base URL`() = runTest {
+        // Given
+        val engine = MockEngine { request ->
+            assertEquals("$TEST_BASE_URL/api/v1/create-purchase", request.url.toString())
+            respond(OFFSITE_PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
+        }
+        val client = createClient(engine, baseUrl = "$TEST_BASE_URL/")
+
+        // When
+        client.purchase(paymentMethodToken = "pm", amount = 100, redirectUrl = TEST_REDIRECT_URL)
+    }
+
+    @Test
+    fun `purchase should fail without sending when the base URL is not configured`() = runTest {
+        // Given
+        var requests = 0
+        val engine = MockEngine {
+            requests++
+            respond(OFFSITE_PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
+        }
+        val client = createClient(engine, baseUrl = "")
+
+        // When/Then
+        try {
+            client.purchase(paymentMethodToken = "pm", amount = 100, redirectUrl = TEST_REDIRECT_URL)
+            fail("Should throw PurchaseException.ConfigurationError")
+        } catch (e: PurchaseException.ConfigurationError) {
+            assertTrue(e.message.contains("demoBackendUrl"))
+            assertEquals(e.message, e.purchaseErrorMessage("Purchase failed"))
+        }
+        assertEquals(0, requests)
     }
 
     // ========================================================================
     // ebanxPurchase() tests
     // ========================================================================
+
+    @Test
+    fun `ebanxPurchase should apply redirect_url policy in request body`() = runTest {
+        val engine = MockEngine { request ->
+            val body = (request.body as TextContent).text
+            if (DemoBackendRedirectPolicy.shouldOmitRedirectForBackend(TEST_BASE_URL)) {
+                assertFalse(body.contains("redirect_url"))
+            } else {
+                assertTrue(body.contains("redirect_url"))
+            }
+            respond(OFFSITE_PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
+        }
+        val client = createClient(engine)
+        client.ebanxPurchase(
+            paymentMethodToken = "pm",
+            amount = 9900,
+            currencyCode = "BRL",
+            redirectUrl = TEST_REDIRECT_URL,
+        )
+    }
 
     @Test
     fun `ebanxPurchase should serialize document in gateway_specific_fields`() = runTest {
@@ -224,6 +325,26 @@ class SpreedlyPurchaseAPIClientTest {
     // ========================================================================
     // stripeAPMPurchase() tests
     // ========================================================================
+
+    @Test
+    fun `stripeAPMPurchase should apply redirect_url policy in request body`() = runTest {
+        val engine = MockEngine { request ->
+            val body = (request.body as TextContent).text
+            if (DemoBackendRedirectPolicy.shouldOmitRedirectForBackend(TEST_BASE_URL)) {
+                assertFalse(body.contains("redirect_url"))
+            } else {
+                assertTrue(body.contains("redirect_url"))
+            }
+            respond(STRIPE_PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
+        }
+        val client = createClient(engine)
+        client.stripeAPMPurchase(
+            amount = 1000,
+            currencyCode = "EUR",
+            apmTypes = listOf("ideal"),
+            redirectUrl = TEST_REDIRECT_URL,
+        )
+    }
 
     @Test
     fun `stripeAPMPurchase should include payment_method with apm_types`() = runTest {
@@ -380,10 +501,7 @@ class SpreedlyPurchaseAPIClientTest {
     fun `braintreeConfirm should use confirm endpoint`() = runTest {
         // Given
         val engine = MockEngine { request ->
-            assertTrue(
-                "URL should contain confirm path",
-                request.url.toString().contains("/api/v1/transactions/txn_abc/confirm"),
-            )
+            assertEquals("$TEST_BASE_URL/api/v1/transactions/txn_abc/confirm", request.url.toString())
             respond(CONFIRM_RESPONSE, HttpStatusCode.OK, jsonHeaders)
         }
         val client = createClient(engine)
@@ -532,6 +650,7 @@ class SpreedlyPurchaseAPIClientTest {
 
     companion object {
         private const val TEST_REDIRECT_URL = "com.test.app.spreedlyoffsite://checkout"
+        private const val TEST_BASE_URL = "https://backend.example.test"
 
         private val OFFSITE_PURCHASE_RESPONSE = """
             {

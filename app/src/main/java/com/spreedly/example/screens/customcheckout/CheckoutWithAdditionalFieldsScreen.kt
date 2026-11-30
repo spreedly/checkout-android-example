@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.spreedly.example.samplebackend.rememberSampleAppOwnerSecret
 import com.spreedly.example.ui.components.RetokenizeCard
 import com.spreedly.example.ui.components.SavedPaymentMethodsList
 import com.spreedly.example.ui.theme.Spacing
@@ -83,6 +84,7 @@ fun CheckoutWithAdditionalFieldsScreen(
 ) {
     val sdk = viewModel.sdk
     val snackbarHostState = viewModel.snackbarHostState
+    val sampleOwner = rememberSampleAppOwnerSecret()
     val scrollState = rememberScrollState()
 
     val isInitializing by viewModel.isInitializing.collectAsState()
@@ -442,6 +444,7 @@ fun CheckoutWithAdditionalFieldsScreen(
                             ),
                         sdk = sdk,
                         isInitializing = isInitializing,
+                        metadata = sampleOwner.ownerMetadataAsAny(),
                         retainOnSuccess = shouldRetainPaymentMethod,
                         beforeSubmit = { viewModel.ensureFreshAuthBeforePayment() },
                     )

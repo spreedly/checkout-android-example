@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.app.R
 import com.spreedly.example.AuthService
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.utils.PaymentResultHandler
 import com.spreedly.example.utils.SdkSessionManager
@@ -75,7 +76,9 @@ class BankAccountViewModel(private val context: Context) : ViewModel() {
                     onFailure = { e ->
                         Log.d(TAG, "SDK initialization failed: ${e::class.simpleName}")
                         snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.bank_account_sdk_init_failed),
+                            message = e.demoBackendConfigurationMessage(
+                                context.getString(R.string.bank_account_sdk_init_failed),
+                            ),
                             withDismissAction = true,
                         )
                         _isInitializing.value = false
@@ -85,7 +88,7 @@ class BankAccountViewModel(private val context: Context) : ViewModel() {
         } catch (e: Exception) {
             Log.d(TAG, "SDK initialization error: ${e::class.simpleName}")
             snackbarHostState.showSnackbar(
-                message = context.getString(R.string.bank_account_sdk_init_failed),
+                message = e.demoBackendConfigurationMessage(context.getString(R.string.bank_account_sdk_init_failed)),
                 withDismissAction = true,
             )
             _isInitializing.value = false

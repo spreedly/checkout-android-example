@@ -135,6 +135,10 @@ Ensure your Spreedly environment is configured with an offsite payment gateway:
 2. Add an offsite payment gateway (e.g., SPREL for testing)
 3. Obtain your environment key
 
+Separately, in [app.spreedly.com](https://app.spreedly.com) (**Environment settings → Security →
+Enhanced Security**), enable secure tokenization for that same environment — see
+[Enable secure tokenization](getting-started.md#enable-secure-tokenization-required).
+
 ---
 
 ## Project Setup
@@ -816,7 +820,13 @@ GET /api/v1/auth/params
 
 ### Purchase API
 
-Your backend must implement a purchase endpoint that calls the Spreedly gateway API:
+Your backend must implement a purchase endpoint that calls the Spreedly gateway API.
+
+> **Sample app note:** Against the Spreedly-hosted sample backend, the example app may omit
+> `redirect_url` on create-purchase when the omit flag is on and the purchase targets the same HTTPS
+> origin as `demoBackendUrl` (see [Demo backend](testing-guide.md#demo-backend)). Custom merchant
+> backends should send `redirect_url`
+> as shown below.
 
 **Android App Request:**
 

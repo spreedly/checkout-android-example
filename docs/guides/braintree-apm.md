@@ -417,7 +417,7 @@ boolean ready = BraintreeAPMJavaHelper.isInitialized(sdk);
   callbacks
 - When `result.getNonce()` is non-null, the merchant must complete the transaction by sending
   the nonce to their backend
-- See [`BraintreeAPMJavaHelper.kt`](../../braintree/src/main/java/com/spreedly/braintree/BraintreeAPMJavaHelper.kt) for the full implementation
+- Entry point from Java: `BraintreeAPMJavaHelper`
 
 ---
 

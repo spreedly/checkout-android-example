@@ -6,11 +6,9 @@ import kotlinx.serialization.Serializable
 /**
  * Purchase API Models
  *
- * Matches iOS implementation: PurchaseModels.swift
- *
  * This wraps the transaction data in a "transaction" object for Spreedly Core API
  *
- * Device fingerprint form data (matches iOS DeviceFingerprintForm).
+ * Device fingerprint form data.
  */
 @Serializable
 data class DeviceFingerprintForm(
@@ -46,8 +44,9 @@ data class TransactionData(
     val attempt3dsecure: Boolean? = null, // Gateway-specific: true, Global: null (omitted)
     @SerialName("callback_url")
     val callbackUrl: String = "https://example.com/spreedly/callback",
+    /** App return URL after 3DS; omitted from JSON when null (sample omit flag). */
     @SerialName("redirect_url")
-    val redirectUrl: String,
+    val redirectUrl: String? = null,
 )
 
 // MARK: - Purchase Response Model
@@ -318,6 +317,7 @@ data class ErrorDetails(
  * Request model for the merchant backend offsite-purchase endpoint.
  *
  * Flat JSON structure (no "transaction" wrapper).
+ * `redirect_url` is omitted from JSON when null (sample omit flag).
  *
  * **Endpoint:** `POST {merchant_base_url}/offsite-purchase`
  */
@@ -330,7 +330,7 @@ data class MerchantOffsitePurchaseRequest(
     @SerialName("currency_code")
     val currencyCode: String,
     @SerialName("redirect_url")
-    val redirectUrl: String,
+    val redirectUrl: String? = null,
     @SerialName("callback_url")
     val callbackUrl: String = DEFAULT_CALLBACK_URL,
     val channel: String = DEFAULT_CHANNEL,

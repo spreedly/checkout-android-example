@@ -59,8 +59,13 @@ Radar complements Stripe APM: collect a session ID early, include it in the same
 
 1. **Spreedly SDK** installed and initialized per [Getting Started](getting-started.md).
 2. **Stripe publishable key** (`pk_test_...` or `pk_live_...`) aligned with your Stripe Payment Intents gateway in Spreedly.
-3. **Radar Session** enabled for your Stripe account (Stripe Dashboard / Radar settings — confirm with Stripe docs for your account type).
-4. **Minimum toolchain** — See the [Compatibility table](../../README.md#compatibility) in the root README.
+3. **Secure tokenization** only if another flow in the same environment tokenizes with Spreedly
+   (Express, hosted fields, ACH, and similar). Radar returns a `radar_session_id` and does not call
+   Spreedly, so the setting is not a Radar prerequisite by itself. See
+   [Enable secure tokenization](getting-started.md#enable-secure-tokenization-required) for that
+   other flow.
+4. **Radar Session** enabled for your Stripe account (Stripe Dashboard / Radar settings — confirm with Stripe docs for your account type).
+5. **Minimum toolchain** — See the [Compatibility table](../../README.md#compatibility) in the root README.
 
 ---
 

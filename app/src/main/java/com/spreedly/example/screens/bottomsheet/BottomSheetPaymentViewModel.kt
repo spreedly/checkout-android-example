@@ -7,17 +7,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
+import com.spreedly.example.demoBackendConfigurationMessage
+import com.spreedly.example.optionalfields.DemoOptionalFieldActions
+import com.spreedly.example.optionalfields.DemoOptionalFieldSelection
 import com.spreedly.example.repository.PaymentMethodRepository
+import com.spreedly.example.ui.theme.SampleThemePreset
+import com.spreedly.example.ui.theme.ThemeConfigurationController
 import com.spreedly.example.utils.DemoSdkAuthSession
 import com.spreedly.example.utils.PaymentResultHandler
 import com.spreedly.example.utils.SdkSessionManager
-import com.spreedly.example.ui.theme.SampleThemePreset
-import com.spreedly.example.ui.theme.ThemeConfigurationController
-import com.spreedly.example.optionalfields.DemoOptionalFieldActions
-import com.spreedly.example.optionalfields.DemoOptionalFieldSelection
+import com.spreedly.example.utils.shouldCloseSheetAfterAuthRefresh
 import com.spreedly.example.validation.DemoCoreNameField
 import com.spreedly.example.validation.DemoCoreNameFieldLayout
 import com.spreedly.example.validation.DemoOptionalFieldValidators
+import com.spreedly.googlepay.GooglePayAttemptFailure
+import com.spreedly.googlepay.GooglePayCheckoutListener
 import com.spreedly.sdk.Spreedly
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -30,8 +34,13 @@ import kotlinx.coroutines.launch
  * ViewModel specifically for BottomSheetPaymentScreen that includes payment sheet configuration.
  * Now includes configuration change handling to preserve payment form data during orientation changes.
  */
-class BottomSheetPaymentViewModel(private val context: Context) : ViewModel() {
-    val sdk = Spreedly()
+class BottomSheetPaymentViewModel(
+    private val context: Context,
+    private val authSession: DemoSdkAuthSession = DemoSdkAuthSession(SdkSessionManager(AuthService())),
+) : ViewModel() {
+    private val _sdk = MutableStateFlow(Spreedly())
+    val sdkState: StateFlow<Spreedly> = _sdk.asStateFlow()
+    val sdk: Spreedly get() = _sdk.value
 
     val snackbarHostState = SnackbarHostState()
 
@@ -46,7 +55,20 @@ class BottomSheetPaymentViewModel(private val context: Context) : ViewModel() {
 
     private var isConfigurationChanging = false
 
-    private val authSession = DemoSdkAuthSession(SdkSessionManager(AuthService()))
+
+    /**
+     * Fetches a fresh signed set as soon as a Google Pay attempt in the sheet fails: the card form shares the set, and
+     * the sheet keeps it locked until the app initializes again.
+     */
+    val googlePayCheckoutListener = object : GooglePayCheckoutListener() {
+        override fun onAttemptFailed(failure: GooglePayAttemptFailure) {
+            authSession.onWalletAttemptFailed()
+            viewModelScope.launch {
+                val refreshed = ensureFreshAuthBeforePayment()
+                if (shouldCloseSheetAfterAuthRefresh(refreshed, sdk.showBottomSheet.value)) sdk.hideBottomSheet()
+            }
+        }
+    }
     private val paymentMethodRepository = PaymentMethodRepository(context)
     private val paymentResultHandler = PaymentResultHandler(paymentMethodRepository)
     val themeConfiguration = ThemeConfigurationController()
@@ -56,6 +78,14 @@ class BottomSheetPaymentViewModel(private val context: Context) : ViewModel() {
     private val _fieldSelection = MutableStateFlow(DemoOptionalFieldSelection.default())
     val fieldSelection: StateFlow<DemoOptionalFieldSelection> = _fieldSelection.asStateFlow()
 
+    private val _googlePayEnabled = MutableStateFlow(true)
+
+    /**
+     * Whether the sample passes the Google Pay button to the sheet's wallet row. The "Wallet buttons" section switches
+     * it; a new wallet gets its own flag next to this one.
+     */
+    val googlePayEnabled: StateFlow<Boolean> = _googlePayEnabled.asStateFlow()
+
     val availableCoreNameFields: DemoCoreNameFieldLayout = DemoCoreNameField.forBottomSheetScreen()
 
     private var paymentResultJob: Job? = null
@@ -64,6 +94,34 @@ class BottomSheetPaymentViewModel(private val context: Context) : ViewModel() {
         viewModelScope.launch {
             ensureFreshAuthBeforePayment()
         }
+    }
+
+    /**
+     * Called once each time the screen is opened; the view model outlives the screen, so a token from an earlier
+     * visit is dropped here. Wallet buttons in the express sheet publish to the shared instance, which is whichever [Spreedly] was
+     * created last. Another example screen may have created one since, so the screen calls this on entry:
+     * if ours is no longer the shared one, start over with a new instance (and drop the old token).
+     */
+    fun onScreenEntered() {
+        clearToken()
+        claimSharedInstance()
+    }
+
+    private fun claimSharedInstance() {
+        // shared() is the public accessor; it throws only when no instance exists yet.
+        val shared = try {
+            Spreedly.shared()
+        } catch (_: IllegalStateException) {
+            null
+        }
+        if (shared === sdk) return
+        DemoOptionalFieldValidators.clear(sdk)
+        paymentResultJob?.cancel()
+        authSession.resetObserverRegistration()
+        _token.value = ""
+        _isProcessing.value = false
+        _sdk.value = Spreedly()
+        viewModelScope.launch { ensureFreshAuthBeforePayment() }
     }
 
     private fun registerPaymentObservers() {
@@ -78,9 +136,13 @@ class BottomSheetPaymentViewModel(private val context: Context) : ViewModel() {
             environmentKey = BuildConfig.ENVIRONMENT_KEY,
             isInitializing = _isInitializing,
             registerObserversIfNeeded = ::registerPaymentObservers,
-            onFailure = {
+            onFailure = { e ->
                 if (!isConfigurationChanging) {
-                    snackbarHostState.showSnackbar("Failed to fetch auth parameters")
+                    // Not awaited: showSnackbar returns only once the snackbar is gone, and the caller has to close
+                    // the sheet and report the failure before that.
+                    viewModelScope.launch {
+                        snackbarHostState.showSnackbar(e.demoBackendConfigurationMessage("Failed to fetch auth parameters"))
+                    }
                 }
             },
         )
@@ -197,6 +259,10 @@ class BottomSheetPaymentViewModel(private val context: Context) : ViewModel() {
                 // Ignore any exceptions during cleanup
             }
         }
+    }
+
+    fun setGooglePayEnabled(enabled: Boolean) {
+        _googlePayEnabled.value = enabled
     }
 
     fun setUseCustomTheme(enabled: Boolean) {

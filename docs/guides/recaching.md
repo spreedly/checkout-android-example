@@ -7,6 +7,7 @@ CVV Recaching allows users to update the CVV for a previously saved payment meth
 ## Table of Contents
 
 - [Why Use Recaching?](#why-use-recaching)
+- [Prerequisites](#prerequisites)
 - [Quick Start](#quick-start)
 - [API Reference](#api-reference)
 - [UI Customization](#ui-customization)
@@ -34,6 +35,16 @@ CVV Recaching allows users to update the CVV for a previously saved payment meth
 - **Better UX**: No need to re-enter full card details
 - **Secure**: SDK handles sensitive CVV input with screen-capture protection
 - **Customizable**: Match your brand's look and feel
+
+---
+
+## Prerequisites
+
+- SDK installed and initialized per [Getting Started](getting-started.md)
+- Recache does not send `nonce`, `signature`, `timestamp`, or `certificate_token`, so **Enable secure
+  tokenization** has no effect on this flow. See
+  [Enable secure tokenization](getting-started.md#enable-secure-tokenization-required) for the flows
+  it does apply to.
 
 ---
 
@@ -66,7 +77,7 @@ fun CheckoutScreen() {
 }
 ```
 
-Before calling `recachePaymentMethod`, initialize the SDK with `Spreedly.init(SpreedlySDKInitOptions(...))`. Keep `SpreedlyRecacheUI` in the composition tree whenever recache may run so the CVV UI can be presented.
+Before calling `recachePaymentMethod`, initialize the SDK with `sdk.init(SpreedlySDKInitOptions(...))`. Keep `SpreedlyRecacheUI` in the composition tree whenever recache may run so the CVV UI can be presented.
 
 ### 2. Trigger Recaching
 
@@ -905,8 +916,7 @@ See `RecacheJavaHelper` for the `Consumer<String>` token-only overload, full par
 ## Support
 
 For questions or issues:
-- Review [GitHub Issues](https://github.com/spreedly/checkout-android-sdk/issues)
-- Contact Spreedly Support
+- Contact [Spreedly Support](https://support.spreedly.com/)
 
 ---
 

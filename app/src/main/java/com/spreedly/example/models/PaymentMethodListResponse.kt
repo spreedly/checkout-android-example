@@ -4,9 +4,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Response from GET /api/v1/payment_methods endpoint.
+ * Response from `GET /api/v1/payment_methods` on a **custom** merchant demo backend.
  *
- * Contains a list of retained payment methods in descending order (latest first).
+ * The Spreedly-hosted sample backend does not expose this route; the Android sample keeps saved
+ * cards in local storage instead. [com.spreedly.example.AuthService.getPaymentMethods] remains for
+ * backends that still implement the list API.
  */
 @Serializable
 data class PaymentMethodListResponse(

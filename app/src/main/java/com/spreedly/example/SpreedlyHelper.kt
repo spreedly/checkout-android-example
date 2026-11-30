@@ -29,6 +29,13 @@ object SpreedlyHelper {
         }
     }
 
+    /**
+     * A failure text that is safe to log: a rejected request gives its status only, and any failure it does not know
+     * gives its class name, never its message. See [safeFailureMessage].
+     */
+    @JvmStatic
+    fun safeFailureMessage(error: Throwable): String = error.safeFailureMessage("Unexpected error")
+
     @JvmStatic
     fun startPaymentResultMonitoring(
         lifecycleOwner: LifecycleOwner,

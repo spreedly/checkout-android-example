@@ -6,7 +6,6 @@ import com.spreedly.stripe.StripeAPMAppearanceConfig
 
 /**
  * Builds [StripeAPMAppearanceConfig] from the sample app's PaymentSheet appearance QA controls.
- * Mirrors iOS `makeStripeAppearance()` in `StripeAPMPaymentFlowView`.
  */
 fun buildStripeAppearanceConfig(
     useCustomAppearance: Boolean,
@@ -38,8 +37,8 @@ fun buildStripeAppearanceConfig(
     )
 }
 
-/** Default primary / pay-button color (iOS `Color(.systemIndigo)`). */
+/** Default primary / pay-button color. */
 val DefaultStripeApmPrimaryColor: Color = Color(0xFF5856D6)
 
-/** Default PaymentSheet background (iOS `Color(.systemBackground)` on light). */
+/** Default PaymentSheet background. */
 val DefaultStripeApmBackgroundColor: Color = Color(0xFFFFFBFE)

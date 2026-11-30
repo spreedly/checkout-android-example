@@ -17,8 +17,10 @@ import android.util.Log
  *
  * ## Forter SDK Dependency
  *
- * The Forter 3DS SDK (`com.forter.mobile:forter3ds:2.0.4`) is included as a transitive
- * dependency of `checkout-payments-core`. No explicit dependency is needed.
+ * `checkout-threeds` brings in the Forter 3DS SDK (`com.forter.mobile:forter3ds`) at runtime, so
+ * standard 3DS needs nothing extra. It does not expose Forter's classes to your code: to call
+ * them directly, as the commented code below does, add `com.forter.mobile:forter3ds` to your
+ * app at the same version `checkout-threeds` uses (`./gradlew :app:dependencies` shows it).
  *
  * ## References
  *
@@ -38,14 +40,14 @@ class ForterExampleApplication : Application() {
     /**
      * Initialize Forter SDK for 3DS authentication.
      *
-     * This method demonstrates the required Forter SDK setup. When Forter SDK
-     * dependency is added, uncomment the implementation below.
+     * This method demonstrates the required Forter SDK setup. Once your app depends on
+     * `com.forter.mobile:forter3ds` directly (see above), uncomment the implementation below.
      */
     private fun initializeForterSDK() {
         try {
             Log.i("ForterExample", "Initializing Forter SDK for 3DS support")
 
-            // TODO: Uncomment when Forter SDK dependency is added
+            // Uncomment once your app depends on com.forter.mobile:forter3ds directly
             // Step 1: Get Forter SDK instance
             // val forterSDK = com.forter.mobile.sdk.ForterSDK.getInstance()
 

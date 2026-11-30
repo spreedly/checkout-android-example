@@ -30,11 +30,19 @@ Gradle sync fails with a dependency resolution error for the Forter artifact.
 
 ## SDK Initialization
 
-### `sdk.init` fails immediately
+### Signed auth rejected on create
 
-Expired or reused signed auth params.
+`sdk.init()` does not call Spreedly and does not check that the signature is valid. It throws when
+`environmentKey`, `nonce`, `signature`, `certificateToken`, or `timestamp` is blank. Client setup
+can also fail locally before a request is sent. An expired nonce, a reused signature, or a signature
+made with the API access secret (including HMAC) fails later, when the SDK creates a payment method
+(card, ACH, Click to Pay, or offsite).
 
-- Issue **fresh** nonce, signature, timestamp, and certificateToken from your backend for each payment session
+The recache request sends the environment key and the CVV. It does not send the session nonce,
+signature, timestamp, or certificate token. A recache failure is not a signature-enforcement result.
+
+- Issue a **fresh** nonce, signature, timestamp, and certificate token from your backend for each payment session
+- Sign `nonce + timestamp + certificate_token` with the certificate private key (RSA-SHA256), then Base64-encode it. See [Spreedly tokenization](https://developer.spreedly.com/docs/tokenization)
 - Auth parameters are single-use ("enhanced iframe security") -- never reuse them
 
 ### `UNAUTHORIZED` / auth errors
@@ -42,6 +50,43 @@ Expired or reused signed auth params.
 - Rotate signing keys on the server
 - Confirm `environmentKey` matches your Spreedly environment
 - Verify credentials haven't been revoked
+- If this started after you turned on **Enable secure tokenization**, see
+  [Authentication errors after enabling secure tokenization](#authentication-errors-after-enabling-secure-tokenization)
+  below
+
+### Authentication errors after enabling secure tokenization
+
+**Cause:** Secure tokenization is on for the environment, so every SDK create (card, ACH, Click to
+Pay, or offsite) needs valid auth. It fails when `nonce`, `signature`, `timestamp`, or
+`certificateToken` is expired, reused, or signed with the API access secret instead of the
+certificate private key. A direct API create needs HTTP basic auth instead. The failure typically
+surfaces as `UNAUTHORIZED` or a rejected create.
+
+**Fix:**
+
+1. Fetch fresh `nonce`, `signature`, `timestamp`, and `certificateToken` from your backend, then call
+   `sdk.init()` again before resubmitting — reusing values from an earlier `sdk.init()` call resends
+   the expired signature.
+2. Confirm the signature is computed with the certificate private key (RSA-SHA256), not HMAC with the
+   API access secret.
+3. Confirm the certificate matches the environment where you enabled the setting. Certificates are
+   scoped to a single environment by default; only one created with organization-level scope works
+   across that organization's other environments. Either way, a certificate never authorizes a
+   different organization's environment.
+4. For a direct API call from your own server, use HTTP basic auth.
+
+A merchant-called `SpreedlyClickToPayCheckout.tokenize()` (merchant-hosted saved-card checkout) can
+be retried the same way as step 1. The `present()` wallet checkout instead tokenizes automatically
+on completion, with no merchant-triggered resubmit — register
+`SpreedlyClickToPayCheckout.setAutoTokenizeAuthRefresher` so it runs before that auto-tokenize; see
+[Click to Pay § Troubleshooting](click-to-pay.md#troubleshooting).
+
+Recache does not send `nonce`, `signature`, `timestamp`, or `certificateToken`, so it can't reproduce
+or verify this failure — see [Signed auth rejected on create](#signed-auth-rejected-on-create) above.
+
+To check or change the setting, see
+[Enable secure tokenization](getting-started.md#enable-secure-tokenization-required). It's per
+environment, so verify staging and production separately.
 
 ### `ACCOUNT_INACTIVE` (422 with `errors.account_inactive`)
 
@@ -285,38 +330,35 @@ adb logcat | grep -E "(Spreedly|Braintree)"
 
 ### Verbose 3DS logging
 
-```kotlin
-if (BuildConfig.DEBUG) {
-    Forter3DS.getInstance().setLogLevel(ForterLogLevel.VERBOSE)
-}
-```
+Forter's SDK has its own log-level control. `checkout-threeds` doesn't expose Forter's classes to your code, so to call it, add `com.forter.mobile:forter3ds` to your app at the same version `checkout-threeds` uses (`./gradlew :app:dependencies` shows it), then see Forter's 3DS Android documentation for how to enable verbose logging.
 
 ## Telemetry Issues (Datadog)
 
-If logs aren't appearing in Datadog:
+Telemetry goes to Spreedly's Datadog account, so you can't query it yourself. To check that it is running:
 
-- Verify `datadog.client.token` is set in `apikeys.properties`
-- Logs upload approximately every 5 seconds -- wait briefly
-- Check Logcat for `"Datadog logging initialized successfully"` on SDK init
-- Query `service:checkout-android-sdk` in [Datadog Logs](https://app.datadoghq.com/logs)
+- Confirm you pass a `context` in `SpreedlySDKInitOptions`; Datadog logging is not started without it
+- Check Logcat for `"Datadog logging initialized successfully"` on SDK init; `"Datadog logging unavailable, using base logger only"` means setup failed and the next `init` will try again
+- Confirm you haven't called `setDatadogLogLevel(LogLevel.NONE)`
 
-See [Datadog Integration -- Troubleshooting](../development/DATADOG_INTEGRATION.md#troubleshooting).
+The SDK sends its telemetry to Spreedly through its own Datadog instance (`spreedly-checkout-sdk`), so it doesn't appear in your Datadog org and doesn't use or change your app's default Datadog instance. Don't use `spreedly-checkout-sdk` as the name of your own Datadog instance; that name is reserved for the SDK. If an instance with that name already exists when the SDK starts, the SDK doesn't use it and sends no Datadog telemetry. Don't pass a `DatadogConfiguration` with your own `clientToken` or `environment` to `LoggerManager.initialize` either: the SDK's instance keeps the settings it was created with, and an `init` that asks for different ones falls back to Logcat-only logging.
+
+If you need Spreedly to look at your telemetry, contact [Spreedly Support](https://support.spreedly.com/) with your SDK version, `environment_key` and the approximate time (UTC).
 
 ## Getting Help
 
 ### What to share with Spreedly Support
 
-**OK to share:** SDK version, approximate time (UTC), masked `environment_key` (first 4 characters only), `session_id` from Datadog global attributes, `PaymentResult.Failed` `errorType` / `apiError`, HTTP status code, device OS level.
+**OK to share:** SDK version, approximate time (UTC), `environment_key`, `PaymentResult.Failed` `errorType` / `apiError`, HTTP status code, device OS level.
 
-**Never share:** Full card number, CVV, full `environmentKey`, raw `rawErrorResponse` if it could contain tokens or PII, complete auth signatures or certificate tokens.
+**Never share:** Full card number, CVV, raw `rawErrorResponse` if it could contain tokens or PII, complete auth signatures or certificate tokens.
 
 ### When to contact support
 
-Open a ticket via [Spreedly Support](https://spreedly.com/support/) after you have confirmed credentials, a fresh init payload, and a minimal repro (or merchant logs scoped as above). Include which [integration guide](../README.md) you followed.
+Open a ticket via [Spreedly Support](https://support.spreedly.com/) after you have confirmed credentials, a fresh init payload, and a minimal repro (or merchant logs scoped as above). Include which [integration guide](../README.md) you followed.
 
 ## See Also
 
 - [Error Handling](error-handling.md) -- Error types, retry logic, and code patterns
 - [Testing Guide](testing-guide.md) -- Test cards, environment setup, flow-by-flow testing steps
 - [Getting Started](getting-started.md) -- Installation and first payment
-- [Datadog Integration](../development/DATADOG_INTEGRATION.md) -- Telemetry setup and verification
+- [Privacy Policy](privacy-policy.md) -- Telemetry data collected and how to reduce or disable it

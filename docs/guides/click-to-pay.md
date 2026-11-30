@@ -42,10 +42,11 @@ bridges MC lifecycle events to your app through `SpreedlyClickToPayCheckout`.
 ## Prerequisites
 
 1. **Spreedly account** with Click to Pay enabled and a sandbox or production DPA ID (`srcDpaId`)
-2. **Spreedly SDK initialized** via `Spreedly.init(options)` with fresh enhanced auth (nonce, signature, timestamp, certificate)
-3. **System WebView with `WEB_MESSAGE_LISTENER`** — checkout host and branded button require this AndroidX WebKit feature (Chrome/Android System WebView **82+** per [Android docs](https://developer.android.com/develop/ui/views/layout/webapps/native-api-access-jsbridge)). Unsupported devices fail closed: checkout emits `ClickToPayEvent.Error` / `C2P_INIT`; the branded button reports an error state without crashing composition. Merchants can usually recover by updating **Android System WebView** (or Chrome) from Google Play. Devices whose active WebView provider does not support `WEB_MESSAGE_LISTENER` are not supported for Click to Pay. Runtime support is checked via `WebViewFeature.isFeatureSupported()`; the SDK currently depends on `androidx.webkit:webkit:1.12.1` (bump tracked separately).
-4. **Physical device recommended** for sandbox OTP and DCF (device cardholder flows)
-5. See the [Compatibility table](../../README.md#compatibility) in the README for Android API level requirements
+2. **Spreedly SDK initialized** via `sdk.init(options)` with fresh enhanced auth (nonce, signature, timestamp, certificate)
+3. **Secure tokenization enabled** for your environment — see [Enable secure tokenization](getting-started.md#enable-secure-tokenization-required)
+4. **System WebView with `WEB_MESSAGE_LISTENER`** — checkout host and branded button require this AndroidX WebKit feature (Chrome/Android System WebView **82+** per [Android docs](https://developer.android.com/develop/ui/views/layout/webapps/native-api-access-jsbridge)). Unsupported devices fail closed: checkout emits `ClickToPayEvent.Error` / `C2P_INIT`; the branded button reports an error state without crashing composition. Merchants can usually recover by updating **Android System WebView** (or Chrome) from Google Play. Devices whose active WebView provider does not support `WEB_MESSAGE_LISTENER` are not supported for Click to Pay. Runtime support is checked via `WebViewFeature.isFeatureSupported()`; the SDK currently depends on `androidx.webkit:webkit:1.12.1` (bump tracked separately).
+5. **Physical device recommended** for sandbox OTP and DCF (device cardholder flows)
+6. See the [Compatibility table](../../README.md#compatibility) in the README for Android API level requirements
 
 ---
 
@@ -137,15 +138,16 @@ Rules:
 ### 1. Initialize Spreedly
 
 ```kotlin
-Spreedly.init(
-    context = applicationContext,
-    options = SpreedlySDKInitOptions(
+val sdk = Spreedly()
+sdk.init(
+    SpreedlySDKInitOptions(
         environmentKey = "...",
         // enhanced auth from your backend
         nonce = nonce,
         timestamp = timestamp,
         certificateToken = certificateToken,
         signature = signature,
+        context = applicationContext,
     ),
 )
 ```
@@ -332,8 +334,7 @@ Spreedly.setGlobalTheme(
 SpreedlyClickToPayCheckout.present(config, activity)
 ```
 
-The checkout activity wraps content in `SpreedlyAdaptiveGlobalTheme` (iOS
-`View.spreedlyAdaptiveGlobalTheme()` parity). **Pay actions** inside the sheet use Mastercard SRC
+The checkout activity wraps content in `SpreedlyAdaptiveGlobalTheme`. **Pay actions** inside the sheet use Mastercard SRC
 branding (`ClickToPayPrimaryButton`, black background) — not your `primary` color. Use
 [ClickToPayBrandedButton] on your store screen for the official `src-button` entry point.
 
@@ -397,7 +398,7 @@ MC checkout can outlive your init nonce. Register a refresher before long sessio
 
 ```kotlin
 SpreedlyClickToPayCheckout.setAutoTokenizeAuthRefresher {
-    // fetch fresh nonce/signature from your backend, call Spreedly.init(), return true on success
+    // fetch fresh nonce/signature from your backend, call sdk.init(), return true on success
     refreshSpreedlyAuth()
 }
 ```
@@ -456,7 +457,7 @@ Mastercard Unified Checkout Solutions (UCS) mobile integration requirements enfo
 | Query params | `srcDpaId`, `locale` |
 | Init payload | `dpaTransactionOptions.paymentOptions[].dynamicDataType = "NONE"` |
 | Host / branded button bridge | Requires System WebView `WEB_MESSAGE_LISTENER` (Chrome/WebView 82+). Host/detector unsupported → `C2P_INIT`; branded button reports an error state without crashing (see [Prerequisites](#prerequisites)) |
-| UAT signoff | Spreedly/MC must confirm lib URL and init payload on sandbox before production — track in your release ticket |
+| Sandbox signoff | Spreedly/MC must confirm lib URL and init payload on sandbox before production — track in your release ticket |
 
 Pinned references:
 
@@ -511,9 +512,9 @@ Navigation and subresource loading use related but capability-specific allowlist
 | Third-party libraries | `code.jquery.com`, `cdn.jsdelivr.net` (exact match, no subdomains) | Resources only (not navigation) | Amex's DCF checkout-window script depends on jQuery/js-cookie served from these public CDNs; pure script dependencies with no `frame-src` entry, so there's no legitimate navigation target here |
 | Any other HTTPS host | — | Blocked everywhere | — |
 
-Production Visa (`secure.checkout.visa.com`) and Amex (`www.aexp-static.com`) adapter script hosts are now in `script-src` (HC-1828), confirmed both statically — MC's production `lib.js` (`src.mastercard.com/srci/integration/2/lib.js`) names these hosts directly in its network-adapter URL map, matching the sandbox bundle's structure — and against live production checkouts, with no CSP violation or CORS/404 for either host. Discover's production hosts (`webapp.src.discover.com`, `src.apis.discover.com`, `content.discovercard.com`) needed no change; they already fall under the `discover.com`/`discovercard.com` wildcards. Native-side, the federated-network suffix match already covered every one of these production hosts before this fix — only the CSP's exact-host `script-src` list was missing them.
+The production Visa (`secure.checkout.visa.com`) and Amex (`www.aexp-static.com`) adapter script hosts are in the `script-src` policy. Discover's production hosts (`webapp.src.discover.com`, `src.apis.discover.com`, `content.discovercard.com`) fall under the `discover.com` / `discovercard.com` wildcards.
 
-Still unverified: the production equivalent of `sbx.assets.mastercard.com` (Mastercard saved-card art) isn't statically referenced in `lib.js` — it's likely constructed at runtime from card data returned by MC's API — so it needs an actual production checkout with a recognized device to confirm, the same way the sandbox host originally was. Discover's fingerprint tag also injects an inline script whose content isn't stable across runs, so it can't be statically hash-allowlisted; that script is expected to keep failing CSP pending Discover/InfoSec input on whether it's required for fraud telemetry or affects checkout behavior.
+Discover's fingerprint tag injects an inline script that can't be allowlisted, so the CSP is expected to block it.
 
 ### DCF popup WebView
 
@@ -728,5 +729,3 @@ Primary entry points:
 - `ClickToPayCheckoutConfig` — DPA ID, customer, OTP, `doLookup`
 - `SpreedlyClickToPayCheckout.tokenize` — manual tokenize (`:clicktopay`)
 - `ClickToPayMetadata` — MC checkout metadata (`com.spreedly.clicktopay.tokenize`)
-
-Generated KDoc: `./gradlew generateApiDocs`

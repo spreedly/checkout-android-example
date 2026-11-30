@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.utils.DemoSdkAuthSession
 import com.spreedly.example.utils.PaymentResultHandler
@@ -52,7 +53,9 @@ class FlexibleExpiryViewModel(private val context: Context) : ViewModel() {
             environmentKey = BuildConfig.ENVIRONMENT_KEY,
             isInitializing = _isInitializing,
             registerObserversIfNeeded = ::observePaymentResults,
-            onFailure = { snackbarHostState.showSnackbar("SDK initialization failed") },
+            onFailure = { e ->
+                snackbarHostState.showSnackbar(e.demoBackendConfigurationMessage("SDK initialization failed"))
+            },
         )
 
     private fun observePaymentResults() {

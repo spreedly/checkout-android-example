@@ -37,6 +37,10 @@ dependencies {
 
 2. Build and verify -- no code changes should be required.
 
+3. Confirm **Enable secure tokenization** is checked in [app.spreedly.com](https://app.spreedly.com) for
+   each environment you use (staging and production) — see
+   [Enable secure tokenization](../getting-started.md#enable-secure-tokenization-required).
+
 ## What Changed
 
 - Published AARs now embed `META-INF/LICENSE` (Apache 2.0) inside `classes.jar`
@@ -46,5 +50,5 @@ dependencies {
 ## Support
 
 The 0.x line enters maintenance and will receive security and crash fixes for
-12 months (until 2027-04-30). If you encounter issues during migration, please
-create an issue in the repository.
+12 months (until 2027-04-30). If you encounter issues during migration, contact
+[Spreedly Support](https://support.spreedly.com/).

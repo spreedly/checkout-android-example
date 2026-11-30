@@ -2,6 +2,7 @@ package com.spreedly.example.api
 
 import android.util.Log
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
@@ -39,13 +40,16 @@ val purchaseJson: Json = Json {
 /**
  * Creates an [HttpClient] configured for purchase API usage.
  *
- * Provides shared ContentNegotiation (JSON) and Logging plugins so that
- * both [PurchaseAPIClient] and [SpreedlyPurchaseAPIClient] use the same
- * HTTP configuration without duplicating setup code.
+ * Provides shared ContentNegotiation (JSON), optional HTTPS Basic auth for the configured
+ * `demoBackendUrl` origin only (see [installDemoBackendOkHttpEngine]), and Logging so
+ * [PurchaseAPIClient] and
+ * [SpreedlyPurchaseAPIClient] share one HTTP setup.
  *
  * @param logTag Prefix for log messages (e.g. "PurchaseAPI", "SpreedlyPurchaseAPI")
  */
-fun createPurchaseHttpClient(logTag: String): HttpClient = HttpClient {
+fun createPurchaseHttpClient(logTag: String): HttpClient = HttpClient(OkHttp) {
+    installDemoBackendOkHttpEngine()
+
     install(ContentNegotiation) {
         json(purchaseJson)
     }
@@ -104,6 +108,11 @@ sealed class PurchaseException(
         override val message: String,
     ) : PurchaseException(message)
 
+    /** `demoBackendUrl` is missing or malformed; [message] says what to set. */
+    data class ConfigurationError(
+        override val message: String,
+    ) : PurchaseException(message)
+
     data class InvalidURL(val url: String) :
         PurchaseException("Invalid purchase API URL: $url")
 
@@ -111,3 +120,10 @@ sealed class PurchaseException(
         val originalError: Throwable,
     ) : PurchaseException("Encoding error: ${originalError.message}", originalError)
 }
+
+/**
+ * Message to show for a purchase failure: the setup hint for a
+ * [PurchaseException.ConfigurationError], otherwise [fallback].
+ */
+fun Throwable.purchaseErrorMessage(fallback: String): String =
+    (this as? PurchaseException.ConfigurationError)?.message ?: fallback

@@ -9,9 +9,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import com.spreedly.app.BuildConfig
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -23,16 +25,21 @@ import org.robolectric.RobolectricTestRunner
 class PurchaseAPIClientTest {
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
 
-    private fun createClient(engine: MockEngine): PurchaseAPIClient {
+    private fun createClient(
+        engine: MockEngine,
+        baseURL: String = "https://merchant.example.com",
+    ): PurchaseAPIClient {
         val httpClient = HttpClient(engine) {
             install(ContentNegotiation) { json(purchaseJson) }
             expectSuccess = false
         }
         return PurchaseAPIClient(
-            config = PurchaseAPIClient.ServerConfig(baseURL = "https://merchant.example.com"),
+            config = PurchaseAPIClient.ServerConfig(baseURL = baseURL),
             client = httpClient,
         )
     }
+
+    private val spreedlyDemoBase = BuildConfig.DEMO_BACKEND_URL
 
     // ========================================================================
     // purchase() tests
@@ -60,6 +67,39 @@ class PurchaseAPIClientTest {
         // Then
         assertNotNull(response.transaction)
         assertEquals("txn_3ds", response.transaction?.token)
+    }
+
+    @Test
+    fun `purchase should apply redirect_url policy in request body`() = runTest {
+        val engine = MockEngine { request ->
+            val body = (request.body as TextContent).text
+            if (DemoBackendRedirectPolicy.shouldOmitRedirectForBackend("https://merchant.example.com")) {
+                assertFalse("Should omit redirect_url", body.contains("redirect_url"))
+            } else {
+                assertTrue("Should contain redirect_url", body.contains("redirect_url"))
+            }
+            respond(PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
+        }
+        val client = createClient(engine)
+        client.purchase(paymentMethodToken = "pm", amount = 100, redirectUrl = TEST_REDIRECT_URL)
+    }
+
+    @Test
+    fun `purchase should omit redirect when base is Spreedly hosted demo`() = runTest {
+        val engine = MockEngine { request ->
+            val body = (request.body as TextContent).text
+            if (DemoBackendRedirectPolicy.shouldOmitRedirectForBackend(spreedlyDemoBase)) {
+                assertFalse(body.contains("redirect_url"))
+            } else {
+                assertTrue(body.contains("redirect_url"))
+            }
+            respond(PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
+        }
+        createClient(engine, spreedlyDemoBase).purchase(
+            paymentMethodToken = "pm",
+            amount = 100,
+            redirectUrl = TEST_REDIRECT_URL,
+        )
     }
 
     @Test
@@ -146,13 +186,36 @@ class PurchaseAPIClientTest {
     }
 
     @Test
+    fun `offsitePurchase should omit redirect when base is Spreedly hosted demo`() = runTest {
+        val engine = MockEngine { request ->
+            val body = (request.body as TextContent).text
+            if (DemoBackendRedirectPolicy.shouldOmitRedirectForBackend(spreedlyDemoBase)) {
+                assertFalse(body.contains("redirect_url"))
+            } else {
+                assertTrue(body.contains("redirect_url"))
+            }
+            respond(OFFSITE_PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)
+        }
+        createClient(engine, spreedlyDemoBase).offsitePurchase(
+            gateway = "gw",
+            paymentMethodToken = "pm",
+            amount = 100,
+            redirectUrl = "app://checkout",
+        )
+    }
+
+    @Test
     fun `offsitePurchase should serialize flat JSON request`() = runTest {
         // Given
         val engine = MockEngine { request ->
             val body = (request.body as TextContent).text
             assertTrue("Should contain gateway", body.contains("\"gateway\""))
             assertTrue("Should contain payment_method_token", body.contains("payment_method_token"))
-            assertTrue("Should contain redirect_url", body.contains("redirect_url"))
+            if (DemoBackendRedirectPolicy.shouldOmitRedirectForBackend("https://merchant.example.com")) {
+                assertFalse("Should omit redirect_url", body.contains("redirect_url"))
+            } else {
+                assertTrue("Should contain redirect_url", body.contains("redirect_url"))
+            }
             assertTrue("Should contain callback_url", body.contains("callback_url"))
             assertTrue("Should NOT wrap in transaction", !body.contains("\"transaction\""))
             respond(OFFSITE_PURCHASE_RESPONSE, HttpStatusCode.OK, jsonHeaders)

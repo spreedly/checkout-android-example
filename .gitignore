@@ -19,3 +19,8 @@ local.properties
 *.tmp
 *.swp
 *~
+.gradle/
+.kotlin/
+.idea/
+/build/
+*.apk

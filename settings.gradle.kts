@@ -46,5 +46,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "checkout-android-sdk"
+rootProject.name = "checkout-android-example"
 include(":app")

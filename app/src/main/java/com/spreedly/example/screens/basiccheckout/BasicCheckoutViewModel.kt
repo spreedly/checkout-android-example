@@ -7,16 +7,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.models.SavedPaymentMethod
-import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.qa.FieldStateInspectorController
-import com.spreedly.example.utils.DemoSdkAuthSession
-import com.spreedly.example.utils.PaymentResultHandler
-import com.spreedly.example.utils.SdkSessionManager
+import com.spreedly.example.repository.PaymentMethodRepository
+import com.spreedly.example.samplebackend.SampleAppOwnerSecret
+import com.spreedly.example.samplebackend.withSampleAppOwner
 import com.spreedly.example.ui.theme.SampleThemePreset
 import com.spreedly.example.ui.theme.SplFieldStyleOverrides
 import com.spreedly.example.ui.theme.SplFieldTarget
 import com.spreedly.example.ui.theme.ThemeConfigurationController
+import com.spreedly.example.utils.DemoSdkAuthSession
+import com.spreedly.example.utils.PaymentResultHandler
+import com.spreedly.example.utils.SdkSessionManager
 import com.spreedly.example.utils.isCvvFormRequirementMet
 import com.spreedly.hostedfields.models.HostedFieldState
 import com.spreedly.result.Result
@@ -48,7 +51,9 @@ class BasicCheckoutViewModel(
     private val context: Context,
     val sdk: Spreedly = Spreedly(),
     private val skipAutoInitializeSdk: Boolean = false,
+    repositoryOverride: PaymentMethodRepository? = null,
 ) : ViewModel() {
+    private val sampleOwner = SampleAppOwnerSecret.from(context)
     val snackbarHostState = SnackbarHostState()
 
     private val _isInitializing = MutableStateFlow(true)
@@ -63,7 +68,7 @@ class BasicCheckoutViewModel(
     private var lastPaymentCompletedTime = 0L
 
     private val authSession = DemoSdkAuthSession(SdkSessionManager(AuthService()))
-    private val paymentMethodRepository = PaymentMethodRepository(context)
+    private val paymentMethodRepository = repositoryOverride ?: PaymentMethodRepository(context)
     private val paymentResultHandler = PaymentResultHandler(paymentMethodRepository)
     private var paymentResultJob: Job? = null
     private var initJob: Job? = null
@@ -229,7 +234,7 @@ class BasicCheckoutViewModel(
                     "checkout_type" to "basic_with_custom_fields",
                     "timestamp" to "${System.currentTimeMillis()}",
                     "pattern" to "ios_style",
-                ),
+                ).withSampleAppOwner(sampleOwner),
             retainOnSuccess = params.shouldRetainPaymentMethod,
             eligibleForCardUpdater = params.eligibleForCardUpdater?.takeIf { it },
         ).also { result ->
@@ -244,7 +249,9 @@ class BasicCheckoutViewModel(
             environmentKey = BuildConfig.ENVIRONMENT_KEY,
             isInitializing = _isInitializing,
             registerObserversIfNeeded = ::observePaymentResults,
-            onFailure = { snackbarHostState.showSnackbar("SDK initialization failed") },
+            onFailure = { e ->
+                snackbarHostState.showSnackbar(e.demoBackendConfigurationMessage("SDK initialization failed"))
+            },
         )
 
     fun launchSubmitCheckout(params: SubmitCheckoutParams) {
@@ -267,7 +274,6 @@ class BasicCheckoutViewModel(
         } else {
             initializeSDK()
             loadSavedPaymentMethods()
-            fetchPaymentMethodsFromBackend()
         }
     }
 
@@ -293,7 +299,7 @@ class BasicCheckoutViewModel(
                     paymentResultHandler.retainIfNeeded(result).fold(
                         onSuccess = { retained ->
                             if (retained) {
-                                fetchPaymentMethodsFromBackend()
+                                loadSavedPaymentMethods()
                                 snackbarHostState.showSnackbar("Payment method saved for future use!")
                             } else {
                                 snackbarHostState.showSnackbar("Payment method created successfully!")
@@ -367,33 +373,27 @@ class BasicCheckoutViewModel(
         }
     }
 
+    /** Loads saved cards; custom backends sync with `GET /api/v1/payment_methods` first. */
     fun loadSavedPaymentMethods() {
         viewModelScope.launch {
             try {
-                val methods = paymentMethodRepository.getSavedPaymentMethods()
-                _savedPaymentMethods.value = methods
-                Log.d(TAG, "BasicCheckoutViewModel: Loaded ${methods.size} saved payment methods")
-            } catch (e: Exception) {
-                Log.d(TAG, "BasicCheckoutViewModel: Error loading saved payment methods: ${e::class.simpleName}")
-                snackbarHostState.showSnackbar("Error loading saved payment methods")
-            }
-        }
-    }
-
-    private fun fetchPaymentMethodsFromBackend() {
-        viewModelScope.launch {
-            try {
+                _savedPaymentMethods.value = paymentMethodRepository.getSavedPaymentMethods()
                 paymentMethodRepository.fetchAndSyncPaymentMethods().fold(
                     onSuccess = { methods ->
                         _savedPaymentMethods.value = methods
-                        Log.d(TAG, "BasicCheckoutViewModel: Fetched ${methods.size} payment methods from backend")
+                        Log.d(TAG, "BasicCheckoutViewModel: Loaded ${methods.size} saved payment methods")
                     },
-                    onFailure = { e ->
-                        Log.d(TAG, "BasicCheckoutViewModel: Error fetching payment methods: ${e::class.simpleName}")
+                    onFailure = { error ->
+                        _savedPaymentMethods.value = paymentMethodRepository.getSavedPaymentMethods()
+                        Log.d(
+                            TAG,
+                            "BasicCheckoutViewModel: Saved card sync failed: ${error::class.simpleName}",
+                        )
                     },
                 )
             } catch (e: Exception) {
-                Log.d(TAG, "BasicCheckoutViewModel: Exception fetching payment methods: ${e::class.simpleName}")
+                Log.d(TAG, "BasicCheckoutViewModel: Error loading saved payment methods: ${e::class.simpleName}")
+                snackbarHostState.showSnackbar("Error loading saved payment methods")
             }
         }
     }
@@ -472,6 +472,7 @@ class BasicCheckoutViewModel(
                 paymentMethodRepository.retainPaymentMethod(token).fold(
                     onSuccess = {
                         Log.d(TAG, "BasicCheckoutViewModel: Successfully retained after recache")
+                        loadSavedPaymentMethods()
                         snackbarHostState.showSnackbar("Payment method recached and retained!")
                     },
                     onFailure = {
@@ -489,6 +490,7 @@ class BasicCheckoutViewModel(
         viewModelScope.launch {
             try {
                 paymentMethodRepository.deletePaymentMethod(token)
+                _savedPaymentMethods.value = paymentMethodRepository.getSavedPaymentMethods()
                 loadSavedPaymentMethods()
                 snackbarHostState.showSnackbar("Payment method deleted")
             } catch (e: Exception) {

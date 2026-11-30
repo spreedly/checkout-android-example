@@ -44,7 +44,7 @@ class DemoValidationTest {
             listOf(
                 Case(DemoCustomValidationPreset.MIN_LENGTH_3, OptionalFieldType.CITY, "NY", emptyMap(), false),
                 Case(DemoCustomValidationPreset.MIN_LENGTH_3, OptionalFieldType.CITY, "NYC", emptyMap(), true),
-                // HC-1901: whitespace-only input is not "untouched" — it must still fail the
+                // whitespace-only input is not "untouched" — it must still fail the
                 // min-length check rather than being waved through as vacuously valid.
                 Case(DemoCustomValidationPreset.MIN_LENGTH_3, OptionalFieldType.CITY, "   ", emptyMap(), false),
                 // Single space, and non-space whitespace (tab/newline) — same "no real content" case.

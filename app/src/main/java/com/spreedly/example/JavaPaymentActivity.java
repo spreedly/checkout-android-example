@@ -234,23 +234,18 @@ public class JavaPaymentActivity extends AppCompatActivity {
     }
     
     private void loadSavedPaymentMethods() {
-        // Initialize with mock data if empty
-        repository.initializeMockDataIfEmpty();
-        
-        // Get saved payment methods from repository
-        List<SavedPaymentMethod> savedMethods = repository.getSavedPaymentMethods();
-        
-        // Display saved cards using Compose
-        displaySavedCards(savedMethods);
-        
-        Log.d(TAG, "Loaded " + savedMethods.size() + " saved payment methods");
+        JavaSavedPaymentMethodsHelper.refreshOnRecacheEntry(
+            this,
+            repository,
+            savedMethods -> {
+                displaySavedCards(savedMethods);
+                Log.d(TAG, "Loaded " + savedMethods.size() + " saved payment methods");
+            },
+            message -> Toast.makeText(JavaPaymentActivity.this, message, Toast.LENGTH_SHORT).show()
+        );
     }
     
     private void displaySavedCards(List<SavedPaymentMethod> savedMethods) {
-        if (savedMethods.isEmpty()) {
-            return;
-        }
-        
         SpreedlyRecacheWrapper.setupSavedPaymentMethodsList(
             savedCardsComposeView,
             savedMethods,
@@ -259,7 +254,8 @@ public class JavaPaymentActivity extends AppCompatActivity {
             // On delete click - remove from repository
             savedCard -> {
                 repository.deletePaymentMethod(savedCard.getToken());
-                loadSavedPaymentMethods(); // Reload list
+                displaySavedCards(repository.getSavedPaymentMethods());
+                loadSavedPaymentMethods();
                 Toast.makeText(this, "Card removed", Toast.LENGTH_SHORT).show();
             }
         );

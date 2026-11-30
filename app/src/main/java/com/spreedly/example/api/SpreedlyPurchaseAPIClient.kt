@@ -1,6 +1,9 @@
 package com.spreedly.example.api
 
 import android.util.Log
+import com.spreedly.app.BuildConfig
+import com.spreedly.example.DemoBackend
+import com.spreedly.example.DemoBackendConfigurationException
 import io.ktor.client.HttpClient
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -15,6 +18,10 @@ import kotlinx.serialization.encodeToString
  *
  * Routes all purchase and confirm requests through the merchant backend
  * which handles Spreedly Core API authentication server-side.
+ *
+ * On the Spreedly-hosted sample backend, [DemoBackendRedirectPolicy] may omit `redirect_url`
+ * from create-purchase JSON when the omit flag is on and the request targets the configured
+ * `demoBackendUrl` host; call sites still pass a deep link for SDK offsite checkout.
  *
  * ## Supported Gateways
  *
@@ -44,12 +51,11 @@ class SpreedlyPurchaseAPIClient
 @JvmOverloads
 constructor(
     private val client: HttpClient = createPurchaseHttpClient("SpreedlyPurchaseAPI"),
+    /** Backend base URL; `null` uses `demoBackendUrl` from app/build.gradle.kts. */
+    private val baseUrl: String? = null,
 ) {
     companion object {
         private const val TAG = "SpreedlyPurchaseAPI"
-
-        /** Merchant backend base URL. */
-        const val BASE_URL = "https://checkout-web-sample-app-049a3c617015.herokuapp.com"
 
         /** Gateway identifier for PayPal offsite payments. */
         const val GATEWAY_PAYPAL = "paypal"
@@ -80,20 +86,35 @@ constructor(
 
         private const val PURCHASE_PATH = "/api/v1/create-purchase"
 
-        private fun confirmUrl(transactionToken: String): String =
-            "$BASE_URL/api/v1/transactions/$transactionToken/confirm"
+        private fun confirmPath(transactionToken: String): String =
+            "/api/v1/transactions/$transactionToken/confirm"
     }
 
     /**
      * Execute a purchase request, parse the response, and wrap
-     * all errors (HTTP + network) into [PurchaseException].
+     * all errors (configuration, HTTP, network) into [PurchaseException].
      *
      * Every public method delegates here so error handling is defined once.
      */
+    private fun resolvedBackendBase(): String = baseUrl ?: BuildConfig.DEMO_BACKEND_URL
+
     private suspend inline fun <reified T> executePurchaseRequest(
-        url: String,
+        path: String,
         request: T,
         errorContext: String = "Purchase",
+    ): SpreedlyPurchaseResponse {
+        val url = try {
+            DemoBackend.url(path, baseUrl)
+        } catch (e: DemoBackendConfigurationException) {
+            throw PurchaseException.ConfigurationError(e.message.orEmpty())
+        }
+        return post(url, request, errorContext)
+    }
+
+    private suspend inline fun <reified T> post(
+        url: String,
+        request: T,
+        errorContext: String,
     ): SpreedlyPurchaseResponse = try {
         val requestBody = purchaseJson.encodeToString(request)
         val response = client.post(url) {
@@ -127,7 +148,7 @@ constructor(
     /**
      * Execute a standard offsite purchase through the merchant backend.
      *
-     * **Endpoint:** `POST {BASE_URL}/api/v1/create-purchase`
+     * **Endpoint:** `POST {demoBackendUrl}/api/v1/create-purchase`
      *
      * @param gateway The gateway identifier (e.g. [GATEWAY_PAYPAL]), or null for test gateway
      * @param paymentMethodToken The payment method token from SDK tokenization
@@ -146,14 +167,14 @@ constructor(
         redirectUrl: String,
         callbackUrl: String = DEFAULT_CALLBACK_URL,
     ): SpreedlyPurchaseResponse = executePurchaseRequest(
-        url = "$BASE_URL$PURCHASE_PATH",
+        path = PURCHASE_PATH,
         request = SpreedlyPurchaseTransactionRequest(
             gateway = gateway,
             transaction = SpreedlyPurchaseTransactionBody(
                 amount = amount,
                 currencyCode = currencyCode,
                 paymentMethodToken = paymentMethodToken,
-                redirectUrl = redirectUrl,
+                redirectUrl = DemoBackendRedirectPolicy.redirectUrlForBackend(redirectUrl, resolvedBackendBase()),
                 callbackUrl = callbackUrl,
             ),
         ),
@@ -168,7 +189,7 @@ constructor(
      * - Uses `gateway_specific_fields.ebanx.document` for CPF (except OXXO)
      * - Currency is BRL (Brazil) or MXN (Mexico/OXXO)
      *
-     * **Endpoint:** `POST {BASE_URL}/api/v1/create-purchase`
+     * **Endpoint:** `POST {demoBackendUrl}/api/v1/create-purchase`
      *
      * @param paymentMethodToken The payment method token from SDK tokenization
      * @param amount The amount in cents (e.g., 9900 = R$99.00 or MX$99.00)
@@ -191,14 +212,14 @@ constructor(
             EbanxGatewaySpecificFields(ebanx = EbanxFields(document = it))
         }
         return executePurchaseRequest(
-            url = "$BASE_URL$PURCHASE_PATH",
+            path = PURCHASE_PATH,
             request = EbanxPurchaseTransactionRequest(
                 gateway = GATEWAY_EBANX,
                 transaction = EbanxPurchaseTransactionBody(
                     amount = amount,
                     currencyCode = currencyCode,
                     paymentMethodToken = paymentMethodToken,
-                    redirectUrl = redirectUrl,
+                    redirectUrl = DemoBackendRedirectPolicy.redirectUrlForBackend(redirectUrl, resolvedBackendBase()),
                     callbackUrl = callbackUrl,
                     gatewaySpecificFields = gatewaySpecificFields,
                 ),
@@ -215,7 +236,7 @@ constructor(
      * transaction_token and gateway_specific_response_fields.stripe_payment_intents.client_secret
      * for presenting the Stripe PaymentSheet.
      *
-     * **Endpoint:** `POST {BASE_URL}/api/v1/create-purchase`
+     * **Endpoint:** `POST {demoBackendUrl}/api/v1/create-purchase`
      *
      * @param amount The amount in smallest currency unit (e.g. cents)
      * @param currencyCode e.g. "EUR" (iDEAL requires EUR)
@@ -233,13 +254,13 @@ constructor(
         callbackUrl: String = DEFAULT_CALLBACK_URL,
         radarSessionId: String? = null,
     ): SpreedlyPurchaseResponse = executePurchaseRequest(
-        url = "$BASE_URL$PURCHASE_PATH",
+        path = PURCHASE_PATH,
         request = StripeAPMPurchaseTransactionRequest(
             gateway = GATEWAY_STRIPE,
             transaction = StripeAPMPurchaseTransactionBody(
                 amount = amount,
                 currencyCode = currencyCode,
-                redirectUrl = redirectUrl,
+                redirectUrl = DemoBackendRedirectPolicy.redirectUrlForBackend(redirectUrl, resolvedBackendBase()),
                 callbackUrl = callbackUrl,
                 paymentMethod = StripeAPMPaymentMethod(apmTypes = apmTypes),
                 gatewaySpecificFields = radarSessionId?.let {
@@ -259,7 +280,7 @@ constructor(
      * payment_method_type "paypal" or "venmo" on the Braintree gateway. The status API
      * response includes a Braintree client_token for initializing the native SDK.
      *
-     * **Endpoint:** `POST {BASE_URL}/api/v1/create-purchase`
+     * **Endpoint:** `POST {demoBackendUrl}/api/v1/create-purchase`
      *
      * @param paymentMethodType "paypal" or "venmo"
      * @param amount The amount in cents (e.g., 1000 = $10.00)
@@ -274,7 +295,7 @@ constructor(
         currencyCode: String = "USD",
         gatewaySpecificFields: BraintreeGatewaySpecificFields? = null,
     ): SpreedlyPurchaseResponse = executePurchaseRequest(
-        url = "$BASE_URL$PURCHASE_PATH",
+        path = PURCHASE_PATH,
         request = BraintreePurchaseTransactionRequest(
             gateway = GATEWAY_BRAINTREE,
             transaction = BraintreePurchaseTransactionBody(
@@ -295,7 +316,7 @@ constructor(
      * Must be called for **all** Braintree callback outcomes (Successful, Failed, Cancelled)
      * so the Spreedly backend can finalize the transaction.
      *
-     * **Endpoint:** `POST {BASE_URL}/api/v1/transactions/{token}/confirm`
+     * **Endpoint:** `POST {demoBackendUrl}/api/v1/transactions/{token}/confirm`
      *
      * @param transactionToken The Spreedly transaction token from the pending purchase
      * @param state The Braintree callback outcome
@@ -312,7 +333,7 @@ constructor(
         message: String? = null,
         paymentMethodType: String,
     ): SpreedlyPurchaseResponse = executePurchaseRequest(
-        url = confirmUrl(transactionToken),
+        path = confirmPath(transactionToken),
         request = BraintreeConfirmRequest(
             state = state,
             nonce = nonce,

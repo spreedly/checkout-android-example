@@ -24,6 +24,7 @@ import com.spreedly.example.viewmodel.viewModelWithContext
 import com.spreedly.example.screens.bottomsheet.BottomSheetPaymentScreen
 import com.spreedly.example.screens.bottomsheet.BottomSheetPaymentViewModel
 import com.spreedly.example.screens.clicktopay.ClickToPayPaymentScreen
+import com.spreedly.example.screens.googlepay.GooglePayPaymentScreen
 import com.spreedly.example.screens.braintreepayment.BraintreePaymentScreen
 import com.spreedly.example.screens.customcheckout.CheckoutWithAdditionalFieldsScreen
 import com.spreedly.example.screens.customizedcheckout.CustomisedCheckoutScreen
@@ -217,5 +218,10 @@ fun MainNavHost(bottomSheetViewModel: BottomSheetPaymentViewModel) {
             )
         }
 
+                composable("googlepay_payment") {
+            GooglePayPaymentScreen(
+                onBackClick = { navController.popBackStack() },
+            )
+        }
     }
 }

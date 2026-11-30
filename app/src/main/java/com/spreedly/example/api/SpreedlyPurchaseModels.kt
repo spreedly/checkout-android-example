@@ -20,14 +20,12 @@ data class SpreedlyPurchaseTransactionRequest(
 /**
  * Transaction body for the purchase request.
  *
- * Fields are based on the iOS reference document for offsite payments.
- *
  * @property amount The amount in cents (e.g., 4400 = $44.00)
  * @property browserInfo Base64-encoded browser info (can be empty for mobile)
  * @property currencyCode The 3-letter currency code (e.g., "USD")
  * @property paymentMethodToken The payment method token from tokenization step
  * @property ip The customer's IP address (can use "127.0.0.1" for testing)
- * @property redirectUrl The URL to redirect to after checkout completion
+ * @property redirectUrl The URL to redirect to after checkout completion; omitted from JSON when null
  * @property channel The channel identifier (typically "app" for mobile)
  * @property callbackUrl The callback URL for webhooks (can be any valid URL)
  */
@@ -42,7 +40,7 @@ data class SpreedlyPurchaseTransactionBody(
     val paymentMethodToken: String,
     val ip: String = "127.0.0.1",
     @SerialName("redirect_url")
-    val redirectUrl: String,
+    val redirectUrl: String? = null,
     val channel: String = DEFAULT_CHANNEL,
     @SerialName("callback_url")
     val callbackUrl: String = DEFAULT_CALLBACK_URL,
@@ -142,7 +140,7 @@ data class EbanxPurchaseTransactionRequest(
  * @property amount The amount in cents (e.g., 9900 = R$99.00 or MX$99.00)
  * @property currencyCode "BRL" for Pix/Boleto/NuPay, "MXN" for OXXO
  * @property paymentMethodToken The payment method token from tokenization step
- * @property redirectUrl The deep link URL for app return (e.g., "{applicationId}.spreedlyoffsite://...")
+ * @property redirectUrl Deep link for app return; omitted from JSON when null
  * @property callbackUrl Server-side webhook URL
  * @property channel Always "app" for mobile
  * @property gatewaySpecificFields Contains document for Pix/Boleto/NuPay; null for OXXO
@@ -155,7 +153,7 @@ data class EbanxPurchaseTransactionBody(
     @SerialName("payment_method_token")
     val paymentMethodToken: String,
     @SerialName("redirect_url")
-    val redirectUrl: String,
+    val redirectUrl: String? = null,
     @SerialName("callback_url")
     val callbackUrl: String = DEFAULT_CALLBACK_URL,
     val channel: String = DEFAULT_CHANNEL,
@@ -209,7 +207,7 @@ data class StripeAPMPurchaseTransactionRequest(
  * @property amount Amount in smallest currency unit (e.g. cents)
  * @property currencyCode e.g. "EUR" (determines which APMs are available)
  * @property channel Use "app" for mobile
- * @property redirectUrl Used by Stripe for redirect-based APMs; user returns to app via this
+ * @property redirectUrl Used by Stripe for redirect-based APMs; omitted from JSON when null
  * @property callbackUrl Server-to-server notification of transaction result
  * @property paymentMethod Must contain payment_method_type "stripe_apm" and apm_types
  */
@@ -220,7 +218,7 @@ data class StripeAPMPurchaseTransactionBody(
     val currencyCode: String,
     val channel: String = DEFAULT_CHANNEL,
     @SerialName("redirect_url")
-    val redirectUrl: String,
+    val redirectUrl: String? = null,
     @SerialName("callback_url")
     val callbackUrl: String = DEFAULT_CALLBACK_URL,
     @SerialName("payment_method")

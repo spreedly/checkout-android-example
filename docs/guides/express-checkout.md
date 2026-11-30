@@ -52,8 +52,9 @@ Choose Express Checkout when you need:
 ## Prerequisites
 
 1. Complete [Getting Started](getting-started.md) (installation and SDK initialization).
-2. Ensure `Spreedly().init(options)` is called before presenting the form. Without valid credentials, tokenization will fail.
+2. Ensure `Spreedly().init(options)` is called before presenting the form. Once secure tokenization is enabled for your environment (see item 4), tokenization fails without valid credentials; until then, Spreedly does not enforce the signature and a create may still succeed with invalid credentials.
 3. Your backend must generate fresh signature parameters (`nonce`, `signature`, `certificateToken`, `timestamp`) per payment session.
+4. **Secure tokenization enabled** for your environment — see [Enable secure tokenization](getting-started.md#enable-secure-tokenization-required)
 
 ---
 
@@ -76,7 +77,7 @@ fun initialize(authParams: AuthParams) {
             nonce = authParams.nonce,
             signature = authParams.signature,
             certificateToken = authParams.certificateToken,
-            timestamp = authParams.timestamp,
+            timestamp = authParams.timestamp.toString(),
             environmentKey = "your_environment_key",
             context = applicationContext,
         )
@@ -142,7 +143,7 @@ class PaymentViewModel(private val context: Context) : ViewModel() {
                 nonce = authParams.nonce,
                 signature = authParams.signature,
                 certificateToken = authParams.certificateToken,
-                timestamp = authParams.timestamp,
+                timestamp = authParams.timestamp.toString(),
                 environmentKey = "your_environment_key",
                 context = context,
             )
@@ -241,6 +242,7 @@ Use `PaymentSheetJavaHelper` to embed the bottom sheet in a `ComposeView` from a
 
 ```java
 import com.spreedly.sdk.Spreedly;
+import com.spreedly.sdk.SdkPlatform;
 import com.spreedly.sdk.SpreedlySDKInitOptions;
 import com.spreedly.sdk.ui.PaymentResult;
 import com.spreedly.paymentsheet.PaymentSheetJavaHelper;
@@ -259,7 +261,7 @@ public class PaymentActivity extends AppCompatActivity {
             authParams.getNonce(),
             authParams.getSignature(),
             authParams.getCertificateToken(),
-            authParams.getTimestamp(),
+            String.valueOf(authParams.getTimestamp()),
             "your_environment_key",
             getApplicationContext(),
             /* forterSiteId */ null,
@@ -287,6 +289,8 @@ public class PaymentActivity extends AppCompatActivity {
 ```
 
 `PaymentSheetJavaHelper.observePaymentResults` is lifecycle-aware -- it collects from `paymentResultFlow` and dispatches to the callback while the `LifecycleOwner` is active.
+
+On the Spreedly-hosted sample backend, the demo app uses a separate `PaymentSheetJavaHelper.setupContent` overload with `tokenizationMetadata` for card-form ownership, and passes `sample_app_owner` on `GooglePayCheckoutConfig.metadata` for wallet buttons — not via sheet `tokenizationMetadata` alone. Purchase calls may omit `redirect_url` only for that hosted origin when the omit flag is on. Custom `demoBackendUrl` values keep `redirect_url`, use the legacy retain/list APIs (no `owner_secret` on retain), and omit `sample_app_owner` from tokenization metadata. See [Demo backend](testing-guide.md#demo-backend).
 
 ---
 
@@ -347,7 +351,7 @@ The bottom sheet auto-dismisses on `Completed`, `Canceled`, and API/network `Fai
 | `sdk` | `Spreedly` | *(required)* | SDK instance |
 | `modifier` | `Modifier` | `Modifier` | Compose modifier |
 | `config` | `PaymentSheetConfig?` | `null` | Color and styling configuration. Falls back to global theme if null |
-| `displayConfig` | `PaymentSheetDisplayConfig?` | `null` | Express display (`enableAutofill`, initial `cardNumberFormat`). `null` reads legacy fields from the resolved `PaymentSheetConfig` (same as 1.1.0). Non-null uses that object as-is (no field-level merge). iOS: `CardFormDropInDisplayConfig` |
+| `displayConfig` | `PaymentSheetDisplayConfig?` | `null` | Express display (`enableAutofill`, initial `cardNumberFormat`). `null` reads legacy fields from the resolved `PaymentSheetConfig` (same as 1.1.0). Non-null uses that object as-is (no field-level merge). |
 | `borderRadius` | `Dp` | `8.dp` | Corner radius for form elements |
 | `fieldShape` | `Shape` | `RoundedCornerShape(8.dp)` | Shape for input fields. Independent of `borderRadius` on this API — set both explicitly if they must match. ACH `CustomFieldsConfig` resolution paths sync `fieldShape` from `borderRadius` instead; see [ACH Bank Account](ach-bank-account.md#theme-resolution). |
 | `nameFieldDisplayMode` | `NameFieldDisplayMode` | `SINGLE_FIELD` | How cardholder name is displayed |
@@ -359,8 +363,11 @@ The bottom sheet auto-dismisses on `Completed`, `Canceled`, and API/network `Fai
 | `showSavePaymentCheckbox` | `Boolean` | `true` | Show "Save card" checkbox |
 | `savePaymentCheckboxLabel` | `String` | `"Save payment information for future use"` | Checkbox label text |
 | `savePaymentCheckboxDefaultChecked` | `Boolean` | `false` | Whether the checkbox starts checked |
-| `coreFieldLabels` | `PaymentSheetCoreFieldLabels?` | `null` | Optional core card field label and placeholder overrides (iOS `DropInCoreFieldLabels` parity). `null` keeps SDK defaults |
+| `coreFieldLabels` | `PaymentSheetCoreFieldLabels?` | `null` | Optional core card field label and placeholder overrides. `null` keeps SDK defaults |
 | `mandate` | `Map<String, Any?>?` | `null` | Opaque mandate object forwarded verbatim to Spreedly at `payment_method.mandate`. Omitted when null or empty. Spreedly validates its contents; the SDK does not |
+| `walletButtons` | `List<SpreedlyWalletButton>` | `emptyList()` | Wallet buttons shown above the card form (see [Wallet buttons](#wallet-buttons-above-the-card-form)) |
+| `walletDividerLabel` | `String` | `"or pay with card"` | Divider copy between wallet row and card form |
+| `tokenizationMetadata` | `Map<String, Any>` | — | **Separate overload** (not a default on the signature above). Merged into **card-form** tokenization metadata. Wallet buttons use their own checkout configs; pass metadata on `GooglePayCheckoutConfig` when the wallet path must carry it |
 
 ### Core field copy (`PaymentSheetCoreFieldLabels`)
 
@@ -556,6 +563,83 @@ SpreedlyBottomSheet(sdk = sdk, yearFormat = YearFormat.SEPARATE_FIELDS_YY)
 
 ---
 
+### Wallet buttons above the card form
+
+Pass wallet buttons to `SpreedlyBottomSheet` to show them in a row above the card form, followed by an
+"or pay with card" divider. A wallet button is any `SpreedlyWalletButton`; `GooglePayWalletButton` from the
+`:googlepay` module is one.
+
+```kotlin
+val walletButtons = remember { listOf<SpreedlyWalletButton>(GooglePayWalletButton(googlePayConfig)) }
+
+SpreedlyBottomSheet(
+    sdk = sdk,
+    walletButtons = walletButtons,
+    walletDividerLabel = "or pay with card", // pass your own, localized text
+)
+```
+
+- Only buttons that report `isAvailable` render. Each button is checked on its own and shown as soon as it answers; a button that does not answer within 10 seconds counts as unavailable, so one slow button does not hide the others. A button already shown stays visible while its availability is checked again. The row and the divider are hidden when the list is empty or
+  nothing is available, so shoppers who cannot use a wallet see the card form alone.
+- Without the `:googlepay` module, or when you pass no buttons, the sheet is the card form alone: `walletButtons`
+  defaults to an empty list, `:paymentsheet` has no dependency on `:googlepay`, and nothing in the sheet waits for a
+  wallet. To let a tester or a shopper switch a wallet on and off, change the list you pass (for example `emptyList()`
+  while your own setting is off); the sample app's bottom sheet screen does this with a "Google Pay button" switch under a "Wallet buttons" heading, above the Express Checkout button, where each future wallet adds its own switch.
+- Buttons share the width of the row, no narrower than 160 dp, and the row scrolls sideways when more buttons
+  are added than fit. A tap is reported through the `wallet_button_tapped` telemetry event (its `wallet_id` is `google_pay`, or
+  `custom` for any other button, so a button id you build per shopper is never sent) and then starts the
+  button's own flow; the result arrives on `paymentResultFlow` like every other result.
+- A shopper who cancels Google Pay from the row stays in the sheet with the card form open: the sheet ignores a
+  `Canceled` result whose `paymentMethodType` is `google_pay`. A completed wallet payment closes the sheet like
+  a card payment does. A Google Pay failure keeps the sheet open. The card form stays locked until you initialize the
+  SDK again when the attempt was admitted to send its request, and not otherwise (see the signed set below).
+- While a Google Pay checkout of the `Spreedly` instance you pass as `sdk` is live, the card form's pay button is
+  disabled, so the shopper cannot start a card payment next to it. The Google Pay module records in that instance when
+  a checkout starts and when it ends, and the sheet reads that record. A tap that is refused starts no checkout, so it
+  locks nothing: that happens when the SDK still holds an earlier one, for example in the 30 seconds after the system
+  destroyed the sheet host. A second tap that is refused while the first checkout is live changes nothing. A checkout
+  ends when its result is published, or when you call `SpreedlyGooglePayCheckout.cancel()`, which publishes none; the
+  record covers both. The sheet checks the lock again when a submission starts, so a tap that arrives before the button
+  has updated is refused too. A button you build yourself does not take part, because it does not report into the
+  record.
+- The sheet decides the lock from that record and from no `PaymentResult`, so a result from another operation neither
+  opens nor closes the form. The record belongs to the instance and outlives the sheet's host, so a rotation, a sheet
+  that is shown again, or a checkout that starts, sends and ends while the sheet is hidden leaves the form in the same
+  state as a sheet that watched all along. That holds as long as the `Spreedly` instance survives: hold it in a
+  `ViewModel`, as the rotation note below says. A new instance starts with no record.
+- The card form and the Google Pay button share the signed authentication set from `Spreedly.init`. With Enhanced
+  Security on, Spreedly spends the set with the first attempt that reaches it, so a card submission with that same set
+  is rejected (HTTP 401 is the status this SDK has seen), while a submission with fresh auth is not affected. The SDK
+  cannot tell whether an admitted attempt reached Spreedly, so the Google Pay module reports which signed set an
+  attempt may send, as a fingerprint, right before the request; a cancel after that can still stop the request, so the
+  set counts as possibly used. When that checkout ends, whether by a failure, a payment or a cancel, the
+  sheet keeps the card pay button disabled, with a line asking the shopper to close the window and start again, until
+  you initialize the SDK again with a fresh set. It stays locked when the sheet is closed and shown again, and after
+  a rotation that keeps the `Spreedly` instance. A checkout that ends before its submission is admitted, for example a cancel before Google's sheet, a failure
+  before tokenization or a cancel that wins before the admission, does not lock the form, because no attempt used the
+  set. A cancel after the admission locks it even if no request went out, because the set counts as possibly used. A set the app replaced while the checkout was
+  open is not locked either. The sheet compares the set the SDK holds with the most recently spent set of that
+  instance and keeps no history, so initializing again with that set locks the form again, while an older spent set is
+  not recognized. Fetch fresh signed auth for every initialization instead of reusing a cached set. With Enhanced
+  Security on, Spreedly rejects a reused set; without it, the sheet's one-slot guard is not replay protection, so keep
+  Enhanced Security on in TEST and PRODUCTION. While the sheet is shown and a spent set is on record, it checks about twice a second which
+  set the SDK holds, by comparing a fingerprint of the nonce; it never keeps the nonce.
+  Fetch the new set as soon as an attempt fails, not when the shopper reaches for the card form: in
+  `onAttemptFailed` of your `GooglePayCheckoutListener` and when a result arrives. If the new set is in place before
+  the Google Pay sheet closes and no attempt used it, the card form is not locked at all. If the fetch is still
+  running, the form stays locked until the fetch finishes. Also initialize before you open the sheet, as the
+  sample's Express checkout button does. The [Google Pay guide](google-pay.md#inside-the-payment-sheet) shows the listener.
+- Wallet buttons publish their result, and report their checkout, to `Spreedly.getInstance()`, the `Spreedly` object
+  created last, while the sheet listens on the instance you passed as `sdk`. Use one `Spreedly` instance for the app;
+  if you create several, the one that shows the sheet must be the newest, or the sheet never receives the wallet
+  result and never sees the checkout. A checkout of another instance does not affect a sheet bound to this one.
+- You can pass the sheet a different `Spreedly` instance while it is composed, for example after your app creates a
+  new one. The sheet then applies its configuration and validation settings to the new instance, collects its results
+  and follows its wallet checkout. Do it between checkouts, not during one: a checkout that is running on the old
+  instance is not moved to the new one, and what the sheet keeps itself, such as the Save Card choice, is not reset.
+- From Java, use `PaymentSheetJavaHelper.setupContentWithWalletButtons(composeView, sdk, buttons)`. For a
+  button built from an Android `View`, extend `SpreedlyWalletViewButton` instead of writing a composable.
+
 ## Save Card for Future Payments
 
 The bottom sheet includes a built-in "Save card for future payments" checkbox, shown by default. The user's choice is available in `PaymentResult.Completed.shouldRetain`.
@@ -656,7 +740,7 @@ For detailed error handling patterns, see [Error Handling](error-handling.md).
 
 ### Configuration changes (rotation)
 
-- `SpreedlyBottomSheet` survives configuration changes when the `Spreedly` instance is held in a `ViewModel`. See `BottomSheetPaymentViewModel.kt` in the example app for the pattern.
+- `SpreedlyBottomSheet` survives configuration changes when the `Spreedly` instance is held in a `ViewModel`. See `BottomSheetPaymentViewModel.kt` in the example app for the pattern. The same instance also keeps the sheet's wallet checkout record, so the card form stays locked through a rotation while Google Pay is open or after it spent the signed set. An instance that the rotation recreates starts with a new record.
 
 ---
 

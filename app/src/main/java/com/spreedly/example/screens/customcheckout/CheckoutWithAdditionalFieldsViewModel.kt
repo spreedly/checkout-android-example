@@ -7,18 +7,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.models.SavedPaymentMethod
 import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.utils.DemoSdkAuthSession
 import com.spreedly.example.utils.PaymentResultHandler
 import com.spreedly.example.utils.SdkSessionManager
 import com.spreedly.result.Result
-import com.spreedly.sdk.SpreedlyErrorMessages
 import com.spreedly.sdk.Spreedly
-import com.spreedly.sdk.models.paymentMethodUpdatedAt
+import com.spreedly.sdk.SpreedlyErrorMessages
 import com.spreedly.sdk.models.RecacheConfig
 import com.spreedly.sdk.models.SavedCardInfo
 import com.spreedly.sdk.models.ScreenPresentationMode
+import com.spreedly.sdk.models.paymentMethodUpdatedAt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,7 +61,7 @@ class CheckoutWithAdditionalFieldsViewModel(private val context: Context) : View
                 ensureFreshAuthBeforePayment()
             }
         loadSavedPaymentMethods()
-        fetchPaymentMethodsFromBackend()
+        reloadSavedPaymentMethodsFromLocal()
     }
 
     suspend fun ensureFreshAuthBeforePayment(): Boolean =
@@ -70,7 +71,9 @@ class CheckoutWithAdditionalFieldsViewModel(private val context: Context) : View
             environmentKey = BuildConfig.ENVIRONMENT_KEY,
             isInitializing = _isInitializing,
             registerObserversIfNeeded = ::observePaymentResults,
-            onFailure = { snackbarHostState.showSnackbar("SDK initialization failed") },
+            onFailure = { e ->
+                snackbarHostState.showSnackbar(e.demoBackendConfigurationMessage("SDK initialization failed"))
+            },
         )
 
     private fun observePaymentResults() {
@@ -88,6 +91,7 @@ class CheckoutWithAdditionalFieldsViewModel(private val context: Context) : View
                     paymentResultHandler.retainIfNeeded(result).fold(
                         onSuccess = { retained ->
                             if (retained) {
+                                reloadSavedPaymentMethodsFromLocal()
                                 snackbarHostState.showSnackbar("Payment method saved for future use!")
                             } else {
                                 snackbarHostState.showSnackbar("Payment completed successfully!")
@@ -142,30 +146,27 @@ class CheckoutWithAdditionalFieldsViewModel(private val context: Context) : View
         }
     }
 
-    /**
-     * Fetch payment methods from backend and update local cache.
-     */
-    private fun fetchPaymentMethodsFromBackend() {
+    /** Refreshes saved cards (`fetchAndSyncPaymentMethods`: local on hosted sample, GET on custom). */
+    private fun reloadSavedPaymentMethodsFromLocal() {
         viewModelScope.launch {
             try {
                 paymentMethodRepository.fetchAndSyncPaymentMethods().fold(
                     onSuccess = { methods ->
                         _savedPaymentMethods.value = methods
-                        Log.d(TAG,
-                            "CheckoutWithAdditionalFieldsViewModel: " +
-                            "Fetched ${methods.size} payment methods from backend",
+                        Log.d(
+                            TAG,
+                            "CheckoutWithAdditionalFieldsViewModel: Reloaded ${methods.size} saved payment methods locally",
                         )
                     },
                     onFailure = { e ->
-                        Log.d(TAG,
-                            "CheckoutWithAdditionalFieldsViewModel: Error " +
-                            "fetching payment methods: ${e::class.simpleName}",
+                        Log.d(
+                            TAG,
+                            "CheckoutWithAdditionalFieldsViewModel: Error reloading saved payment methods: ${e::class.simpleName}",
                         )
-                        // Keep using cached data
                     },
                 )
             } catch (e: Exception) {
-                Log.d(TAG,"CheckoutWithAdditionalFieldsViewModel: Exception fetching payment methods: ${e::class.simpleName}")
+                Log.d(TAG, "CheckoutWithAdditionalFieldsViewModel: Exception reloading saved payment methods: ${e::class.simpleName}")
             }
         }
     }

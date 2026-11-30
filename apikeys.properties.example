@@ -6,9 +6,23 @@ nonce=dummy_nonce_for_ci
 timestamp=dummy_timestamp_for_ci
 certificateToken=dummy_certificate_token_for_ci
 signature=dummy_signature_for_ci
+# CI keeps a dummy environmentKey for unit tests. Firebase debug distribution overlays a real test key
+# (must match the sample backend that signs auth/params — see testing-guide.md#demo-backend).
 environmentKey=dummy_environment_key_for_ci
-forterSiteId=sdfasfds
+forterSiteId=dummy_forter_site_id_for_ci
 stripePublishableKey=dummy_stripe_publishable_key_for_ci
 
-# Datadog Configuration
-datadog.client.token=safsasfds
+# Optional HTTP Basic auth for the merchant backend (demoBackendUrl in app/build.gradle.kts).
+# Sent only on HTTPS requests whose origin matches demoBackendUrl, when both values are non-empty.
+# Never sent on plain HTTP (including local emulator hosts). The demo app encodes Basic auth as
+# UTF-8. Compiled into debug app builds only;
+# release builds omit these fields. Debug Firebase QA against the default gated host also needs a real
+# environmentKey above (Basic auth only reaches the HTTP gate). Leave both blank when the backend has
+# no HTTP Basic gate.
+backendBasicAuthUser=
+backendBasicAuthPassword=
+
+
+# Sample app: when true/YES/1, omit redirect_url on purchase calls to the configured Spreedly-hosted demo backend only.
+# Gradle defaults this to true when demoBackendUrl is that host, false for a custom backend URL.
+spreedlyOmitRedirectUrl=true

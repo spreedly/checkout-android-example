@@ -2,12 +2,11 @@
    Sample backup rules file; uncomment and customize as necessary.
    See https://developer.android.com/guide/topics/data/autobackup
    for details.
-   Note: This file is ignored for devices older than API 31
+   Note: for an app targeting API 31+, these rules apply only on devices running API 30
+   or lower; data_extraction_rules.xml takes over on API 31+.
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="sharedpref" path="spreedly_sample_app.xml"/>
+    <exclude domain="sharedpref" path="spreedly_saved_payment_methods.xml"/>
 </full-backup-content>

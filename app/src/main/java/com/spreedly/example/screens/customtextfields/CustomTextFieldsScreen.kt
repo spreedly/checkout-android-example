@@ -87,6 +87,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.spreedly.example.samplebackend.rememberSampleAppOwnerSecret
+import com.spreedly.example.samplebackend.withSampleAppOwner
 import com.spreedly.example.ui.components.CardBrandTrailingIcon
 import com.spreedly.example.ui.components.FieldStyleOverrideCard
 import com.spreedly.example.ui.components.RetokenizeCard
@@ -327,6 +329,7 @@ fun CustomTextFieldsScreen(
     val sdk = viewModel.sdk
     val hostedCardDisplayState by sdk.hostedCardDisplayState
     val inspectorUiState by viewModel.inspectorUiState.collectAsStateWithLifecycle()
+    val sampleOwner = rememberSampleAppOwnerSecret()
     var enableAutofill by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(hostedCardDisplayState) {
@@ -875,12 +878,13 @@ fun CustomTextFieldsScreen(
                                 val result = sdk.createCreditCard(
                                     formFields = formFields,
                                     additionalFields = additionalFields,
-                                    metadata = mapOf(
-                                        "example_type" to "custom_text_fields_new_pattern",
-                                        "order_id" to "ORD-${System.currentTimeMillis()}",
-                                        "amount" to "49.99",
-                                        "currency" to "USD",
-                                    ),
+                                    metadata =
+                                        mapOf(
+                                            "example_type" to "custom_text_fields_new_pattern",
+                                            "order_id" to "ORD-${System.currentTimeMillis()}",
+                                            "amount" to "49.99",
+                                            "currency" to "USD",
+                                        ).withSampleAppOwner(sampleOwner),
                                     retainOnSuccess = shouldRetainPaymentMethod,
                                 )
                                 when (result) {

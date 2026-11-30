@@ -2,6 +2,7 @@ package com.spreedly.example.screens.offsitepayment
 
 import android.content.Context
 import com.spreedly.example.api.SpreedlyPurchaseAPIClient
+import com.spreedly.example.api.purchaseErrorMessage
 import com.spreedly.example.screens.common.Product
 import com.spreedly.sdk.Spreedly
 import com.spreedly.sdk.models.offsite.DocumentId
@@ -100,7 +101,7 @@ class OffsitePaymentViewModel(
                 response.transaction?.token
             }
         } catch (e: Exception) {
-            updateError("Purchase failed")
+            updateError(e.purchaseErrorMessage("Purchase failed"))
             updateStage(Stage.IDLE)
             null
         }

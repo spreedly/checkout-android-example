@@ -1,4 +1,4 @@
-import java.io.ByteArrayOutputStream
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -6,21 +6,51 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.firebase.app.distribution) apply false
 }
 
-// Conditionally apply Google Services plugin only when the app module itself builds a Prod variant.
-// We must scope the check to app-specific tasks so that other modules' Prod tasks
-// (e.g. payments-core:testProdDebugUnitTest) don't accidentally trigger the plugin.
-if (project.hasProperty("applyGoogleServices") ||
-    gradle.startParameter.taskNames.any { task ->
-        val normalized = task.removePrefix(":")
-        val isAppTask = normalized.startsWith("app:") || !normalized.contains(":")
-        isAppTask && (normalized.contains("Prod") || normalized.contains("distributeToFirebase"))
+val apiKeys =
+    Properties().apply {
+        val keystoreFile = rootProject.file("apikeys.properties")
+        val exampleKeystoreFile = rootProject.file("apikeys.properties.example")
+        when {
+            keystoreFile.exists() -> {
+                keystoreFile.inputStream().use(::load)
+            }
+
+            exampleKeystoreFile.exists() -> {
+                exampleKeystoreFile.inputStream().use(::load)
+                println("Warning: Using example apikeys.properties file with dummy values")
+            }
+
+            else -> {
+                throw GradleException("Neither apikeys.properties nor apikeys.properties.example found!")
+            }
+        }
     }
-) {
-    apply(plugin = "com.google.gms.google-services")
+
+// Base URL of the merchant backend the demo app calls for auth params, saved payment methods and
+// purchases. Change it to your own backend host; see "Demo backend" in
+// docs/guides/testing-guide.md.
+val demoBackendUrl = "https://checkout.spreedly-demo.app"
+val backendBasicAuthUser = apiKeys.getProperty("backendBasicAuthUser") ?: ""
+val backendBasicAuthPassword = apiKeys.getProperty("backendBasicAuthPassword") ?: ""
+
+// Canonical Spreedly-hosted sample URL (only line allowed to embed the full host in app/build.gradle.kts).
+val spreedlyHostedSampleDemoBackendCanonicalUrl = "https://" + "checkout." + "spreedly-demo.app"
+
+fun isSpreedlyHostedSampleDemoBackend(url: String): Boolean {
+    val configured = url.trim().trimEnd('/')
+    return configured.equals(spreedlyHostedSampleDemoBackendCanonicalUrl.trim().trimEnd('/'), ignoreCase = true)
 }
+
+val spreedlyOmitRedirectUrlRaw =
+    (
+        project.findProperty("SPREEDLY_OMIT_REDIRECT_URL") as String?
+            ?: apiKeys.getProperty("spreedlyOmitRedirectUrl")
+            ?: if (isSpreedlyHostedSampleDemoBackend(demoBackendUrl)) "true" else "false"
+        ).toString()
+
+fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")}\""
 
 android {
     compileSdk = 36
@@ -52,24 +82,7 @@ android {
     }
 
     defaultConfig {
-        val keystoreFile = project.rootProject.file("apikeys.properties")
-        val exampleKeystoreFile = project.rootProject.file("apikeys.properties.example")
-        val properties = Properties()
-
-        when {
-            keystoreFile.exists() -> {
-                properties.load(keystoreFile.inputStream())
-            }
-
-            exampleKeystoreFile.exists() -> {
-                properties.load(exampleKeystoreFile.inputStream())
-                println("Warning: Using example apikeys.properties file with dummy values")
-            }
-
-            else -> {
-                throw GradleException("Neither apikeys.properties nor apikeys.properties.example found!")
-            }
-        }
+        val properties = apiKeys
         minSdk = 26
         targetSdk = 35
 
@@ -87,23 +100,48 @@ android {
         val environmentKey = properties.getProperty("environmentKey") ?: ""
         val forterSiteId = properties.getProperty("forterSiteId") ?: ""
         val stripePublishableKey = properties.getProperty("stripePublishableKey") ?: ""
+        if (demoBackendUrl.isBlank()) {
+            println("Warning: demoBackendUrl is not set in app/build.gradle.kts; demo backend calls will fail")
+        }
 
-        buildConfigField("String", "TOKEN", "\"${token.replace("\"", "\\\"")}\"")
-        buildConfigField("String", "NONCE", "\"${nonce.replace("\"", "\\\"")}\"")
-        buildConfigField("String", "TIMESTAMP", "\"${timestamp.replace("\"", "\\\"")}\"")
-        buildConfigField("String", "CERTIFICATE_TOKEN", "\"${certificateToken.replace("\"", "\\\"")}\"")
-        buildConfigField("String", "SIGNATURE", "\"${signature.replace("\"", "\\\"")}\"")
-        buildConfigField("String", "ENVIRONMENT_KEY", "\"${environmentKey.replace("\"", "\\\"")}\"")
-        buildConfigField("String", "FORTER_SITE_ID", "\"${forterSiteId.replace("\"", "\\\"")}\"")
-        buildConfigField("String", "STRIPE_PUBLISHABLE_KEY", "\"${stripePublishableKey.replace("\"", "\\\"")}\"")
+        buildConfigField("String", "TOKEN", buildConfigString(token))
+        buildConfigField("String", "NONCE", buildConfigString(nonce))
+        buildConfigField("String", "TIMESTAMP", buildConfigString(timestamp))
+        buildConfigField("String", "CERTIFICATE_TOKEN", buildConfigString(certificateToken))
+        buildConfigField("String", "SIGNATURE", buildConfigString(signature))
+        buildConfigField("String", "ENVIRONMENT_KEY", buildConfigString(environmentKey))
+        buildConfigField("String", "FORTER_SITE_ID", buildConfigString(forterSiteId))
+        buildConfigField("String", "STRIPE_PUBLISHABLE_KEY", buildConfigString(stripePublishableKey))
+        // Trimmed and slash-stripped once, in DemoBackend.validate() -- not here too.
+        buildConfigField("String", "DEMO_BACKEND_URL", buildConfigString(demoBackendUrl))
 
         val enableJavaOffsitePayment =
             project.findProperty("enableJavaOffsitePayment")?.toString()?.toBooleanStrictOrNull() ?: false
         buildConfigField("boolean", "ENABLE_JAVA_OFFSITE_PAYMENT", enableJavaOffsitePayment.toString())
+        buildConfigField(
+            "String",
+            "SPREEDLY_OMIT_REDIRECT_URL",
+            buildConfigString(spreedlyOmitRedirectUrlRaw),
+        )
+        buildConfigField(
+            "boolean",
+            "SPREEDLY_HOSTED_SAMPLE_REDIRECT_OMIT_ELIGIBLE",
+            isSpreedlyHostedSampleDemoBackend(demoBackendUrl).toString(),
+        )
+
     }
 
     buildTypes {
         debug {
+            // Sample-backend Basic auth is compiled only into debug APKs and sent only on HTTPS to
+            // demoBackendUrl (never on plain-HTTP local hosts). Release builds never embed the
+            // staging gate password (Firebase release drops still ship without it).
+            buildConfigField("String", "BACKEND_BASIC_AUTH_USER", buildConfigString(backendBasicAuthUser))
+            buildConfigField(
+                "String",
+                "BACKEND_BASIC_AUTH_PASSWORD",
+                buildConfigString(backendBasicAuthPassword),
+            )
         }
         release {
             isMinifyEnabled = true
@@ -112,6 +150,8 @@ android {
                 "proguard-rules.pro",
             )
             signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("String", "BACKEND_BASIC_AUTH_USER", "\"\"")
+            buildConfigField("String", "BACKEND_BASIC_AUTH_PASSWORD", "\"\"")
         }
     }
 
@@ -145,12 +185,13 @@ kotlin {
 
 dependencies {
     // ✅ Use paymentsheet which includes payments-core and hosted-fields
-    implementation("com.spreedly:checkout-paymentsheet:1.5.0")
-    implementation("com.spreedly:checkout-braintree-apm:1.5.0")
-    implementation("com.spreedly:checkout-stripe-apm:1.5.0")
-    implementation("com.spreedly:checkout-stripe-radar:1.5.0")
-    implementation("com.spreedly:checkout-threeds:1.5.0")
-    implementation("com.spreedly:checkout-clicktopay:1.5.0")
+    implementation("com.spreedly:checkout-paymentsheet:1.6.0")
+    implementation("com.spreedly:checkout-braintree-apm:1.6.0")
+    implementation("com.spreedly:checkout-stripe-apm:1.6.0")
+    implementation("com.spreedly:checkout-stripe-radar:1.6.0")
+    implementation("com.spreedly:checkout-threeds:1.6.0")
+    implementation("com.spreedly:checkout-clicktopay:1.6.0")
+    implementation("com.spreedly:checkout-googlepay:1.6.0")
 
     implementation(libs.kotlinx.serialization.json)
     implementation(platform(libs.androidx.compose.bom))
@@ -171,6 +212,7 @@ dependencies {
     implementation(libs.material)
 
     implementation(libs.androidx.browser)
+    implementation(libs.ktor.client.okhttp)
 
     // Testing dependencies
     testImplementation(libs.junit)
@@ -191,164 +233,4 @@ dependencies {
     // AndroidX test dependencies
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-}
-
-// Firebase App ID will be resolved at runtime
-tasks.register("distributeToFirebase") {
-    group = "distribution"
-    description = "Builds APK, bumps version, and uploads to Firebase App Distribution"
-
-    val buildType = project.findProperty("buildType")?.toString() ?: "debug"
-    val testGroup = project.findProperty("group")?.toString() ?: "Internal"
-    val releaseNotesFile = file("release-notes.txt")
-    val buildGradleFile = file("build.gradle.kts")
-
-    doLast {
-        // Resolve Firebase App ID at runtime
-        val firebaseAppId = System.getenv("FIREBASE_APP_ID")
-            ?: project.findProperty("FIREBASE_APP_ID")?.toString()
-            ?: throw GradleException("FIREBASE_APP_ID must be set as environment variable or project property")
-
-        val authCheckOutput = ByteArrayOutputStream()
-        val authCheckError = ByteArrayOutputStream()
-
-        val authCheckResult = providers
-            .exec {
-            commandLine("firebase", "projects:list")
-            standardOutput = authCheckOutput
-            errorOutput = authCheckError
-            isIgnoreExitValue = true
-        }.result
-            .get()
-
-        println("Firebase auth check output:\n$authCheckOutput")
-        println("Firebase auth check error:\n$authCheckError")
-
-        if (authCheckResult.exitValue != 0) {
-            throw GradleException(
-                """
-        Firebase CLI Authentication Error detected.
-        Please run:
-          firebase login --reauth
-        or for CI environments:
-          firebase login:ci
-        to renew your credentials.
-    """.trimIndent(),
-            )
-        }
-
-        // Validate build type
-        if (buildType !in listOf("debug", "release")) {
-            throw GradleException("Unknown build type: $buildType. Supported: debug, release")
-        }
-
-        // Validate tester group
-        val validGroups = listOf("Internal", "R Systems", "Internal,R Systems")
-        if (testGroup !in validGroups) {
-            throw GradleException("Unknown tester group: $testGroup. Supported: ${validGroups.joinToString(", ")}")
-        }
-
-        val gradleTask = when (buildType) {
-            "release" -> "assembleRelease"
-            else -> "assembleDebug"
-        }
-
-        val apkPath = when (buildType) {
-            "release" -> "build/outputs/apk/release/app-release.apk"
-            else -> "build/outputs/apk/debug/app-debug.apk"
-        }
-
-        println("📦 Build Type: $buildType")
-        println("⚙ Gradle Task: $gradleTask")
-        println("📄 APK Path: $apkPath")
-
-        // Update versionCode and versionName
-        println("🔧 Updating versionCode and versionName...")
-
-        val lines = buildGradleFile.readLines().toMutableList()
-        var versionCodeIndex = -1
-        var versionNameIndex = -1
-        var versionCode: Int? = null
-        var versionName: String? = null
-
-        val versionCodeRegex = Regex("""versionCode\s*=\s*(\d+)""")
-        val versionNameRegex = Regex("""versionName\s*=\s*"(.*?)"""")
-
-        lines.forEachIndexed { idx, line ->
-            versionCodeRegex.find(line)?.let { match ->
-                versionCode = match.groupValues[1].toInt()
-                versionCodeIndex = idx
-            }
-            versionNameRegex.find(line)?.let { match ->
-                versionName = match.groupValues[1]
-                versionNameIndex = idx
-            }
-        }
-
-        if (versionCode == null || versionName == null) {
-            throw GradleException("Failed to locate versionCode or versionName in build.gradle.kts")
-        }
-
-        val newVersionCode = versionCode!! + 1
-
-        val parts = versionName!!.split(".").map { it.toInt() }.toMutableList()
-        while (parts.size < 3) {
-            parts.add(0)
-        }
-        parts[2] += 1
-        val newVersionName = parts.joinToString(".")
-
-        lines[versionCodeIndex] = "        versionCode = $newVersionCode"
-        lines[versionNameIndex] = "        versionName = \"$newVersionName\""
-        buildGradleFile.writeText(lines.joinToString("\n"))
-
-        println("✅ Bumped to versionCode=$newVersionCode, versionName=$newVersionName")
-
-        // Run Gradle build task
-        println("🔨 Building APK...")
-        providers
-            .exec {
-            commandLine("./gradlew", gradleTask)
-            workingDir = project.rootDir
-        }.result
-            .get()
-
-        val apkFile = file(apkPath)
-        if (!apkFile.exists()) {
-            throw GradleException("APK not found at path: $apkPath")
-        }
-
-        // Ensure release notes
-        if (!releaseNotesFile.exists()) {
-            releaseNotesFile.writeText("Auto-generated release for production $buildType $newVersionName")
-        }
-
-        // Check Firebase CLI
-        val checkFirebase = ByteArrayOutputStream()
-        val firebaseCheckResult = providers
-            .exec {
-            commandLine("firebase", "--version")
-            standardOutput = checkFirebase
-            isIgnoreExitValue = true
-        }.result
-            .get()
-        if (firebaseCheckResult.exitValue != 0) {
-            throw GradleException("Firebase CLI not found. Install it from https://firebase.google.com/docs/cli")
-        }
-
-        // Upload to Firebase
-        println("🚀 Uploading APK to Firebase App Distribution...")
-        providers
-            .exec {
-            commandLine(
-                "firebase", "appdistribution:distribute", apkPath,
-                "--release-notes-file", releaseNotesFile.absolutePath,
-                "--app", firebaseAppId,
-                "--groups", testGroup,
-            )
-        }.result
-            .get()
-
-        println("🎉 Firebase distribution complete.")
-    }
 }

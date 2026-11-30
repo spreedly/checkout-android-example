@@ -35,6 +35,7 @@ first Spreedly acquire; concurrent merchant changes can race with that restore.
 - `ThreeDSChallengeBottomSheet` / `ThreeDSChallengeSheet`
 - `HostedFieldsJavaHelper`
 - `ClickToPaySavedCardsDetector` (held for the detector mount duration)
+- The transparent host that opens Google's payment sheet (`checkout-googlepay`), which sets `FLAG_SECURE` itself
 
 No extra work is needed if you use these components.
 
@@ -257,12 +258,15 @@ Built-in sanitization covers:
 | Pattern | Action |
 |---------|--------|
 | ISO 7812 card numbers / PAN-like digit runs of **12 or more** digits, including contiguous runs and digits separated by any number of spaces, hyphens, dots, or underscores (covers double-/triple-/wide-spaced formatting, glued-after-letter forms such as `cardNumber4111…`, and 20+ digit embeddings). Candidates are detected in a single linear pass with no per-candidate character cap. 12-digit dotted IPv4 addresses and long numeric IDs may over-redact | Replaced with `[REDACTED]` |
-| Labeled CVV / CVC / security code values (JSON `"cvv":"123"`, escaped-JSON `\"cvv\":\"123\"`, `verification_value`, prose `cvv: 123`; unlabeled 3–4 digits are not redacted) | Replaced with `[REDACTED]` |
-| API keys, tokens, secrets, passwords | Replaced with `[REDACTED]` |
-| Signatures and HMACs | Replaced with `[REDACTED]` |
+| Labeled CVV / CVC / CVN / CAV2 / CSC / security code / verification value (JSON `"cvv":"123"`, escaped-JSON `\"cvv\":\"123\"`, prose `cvv: 123` or `security code: 123`, `cvv -> 123`, `CVC-123`, `CVV#123`, `cvv123`; unlabeled 3–4 digits are not redacted) | Replaced with `[REDACTED]` |
+| Labeled API keys, tokens, secrets, passwords and passcodes (8+ characters, for example `api_key: …`, `api key -> …`, `token#…`) | Replaced with `[REDACTED]` |
+| Labeled `signature` / `hmac` values (20+ base64 characters) | Replaced with `[REDACTED]` |
+| Labeled bank routing numbers (9 digits) and account numbers (4–17 digits), for example `routing number -> 011000015`, `account no. 1234567`, `acct-1234567` | Replaced with `[REDACTED]` |
 | Email addresses | Replaced with `[REDACTED]` |
 | Payment method / transaction tokens in URL paths | Replaced with `[REDACTED]` |
-| Log-forging control characters (`\r`, `\n`, null bytes) | Stripped |
+| Log-forging control characters (`\r`, `\n`, null bytes) | Replaced with a space |
+
+Labels may be written in any case and split by spaces, `_`, `.` or `-` (`security_code`, `securityCode`, `api.key`). Between label and value the sanitizer accepts `:`, `=`, `->`, `=>`, `>`, `#`, `-`, quotes and escaped quotes; text secrets need at least one of these, so a word such as `tokenization` isn't redacted.
 
 `LogSanitizer` scrubs supported PAN/CVV/token/credential/value patterns and URL
 tokens. Bare identifier-shaped path components (for example structural mandate
@@ -278,8 +282,8 @@ that last-resort path.
 
 Additional protections:
 
-- `PaymentMethodRequest.toString()` redacts `environmentKey`, `nonce`,
-  `signature`, and `certificateToken`.
+- `PaymentMethodRequest.toString()` redacts `nonce`, `signature`, and
+  `certificateToken`. The environment key is shown in full.
 - `SpreedlyNetworkError.SpreedlyApiErrorDetail.toString()` matches
   `safeDescription()` (`statusCode` and `errorKey` only). It does not
   include `rawErrorBody`, `errorMessage`, or `validationErrors`. Getters
@@ -311,8 +315,32 @@ Additional protections:
 - `ThreeDSChallengeResult.Failed.toString()` is log-safe
   (`errorType` only). It does not include `message` or `originalError`.
 - `ApiClientBuilder` sanitizes the `Authorization` header in HTTP logs.
-- `DatadogSpreedlyLogger` masks the environment key to its first 4
-  characters (`AbCd****`) in all Datadog attributes via `LogSanitizer.maskEnvironmentKey()`.
+- `DatadogSpreedlyLogger` sends the complete environment key in the
+  `environment_key` Datadog attribute. The environment key is a public
+  identifier, not a credential.
+
+## Google Pay
+
+The optional `checkout-googlepay` module follows the same rules as the rest of the SDK. Its own controls:
+
+- Google collects the card in its own sheet. The SDK passes Google's encrypted payment payload to Spreedly without
+  decrypting it and never sees the shopper's card number, expiry or CVV. The one exception is the debug-only
+  `testCardNumber` setting, which is sent to Spreedly for test flows and refused in an app that is not debuggable.
+- The host Activity is not exported. The callback service is exported only behind Google's
+  `BIND_PAYMENTS_CALLBACK_SERVICE` permission, so only Google Play services can call it.
+- The payload is size and depth limited before it is parsed. Within a live checkout, a callback is refused while
+  another attempt is still running and after a success is recorded, a callback for a checkout that has ended never
+  reaches Spreedly, and no second result is published. After a failed or timed-out attempt a new callback starts a
+  new attempt and reaches Spreedly again. The sheet tells the shopper to start again, because the signed set is
+  spent, but the SDK does not block that callback. One case is not covered: when the system destroys the sheet
+  host with the sheet open and the app process stays alive, a card confirmed in that old sheet after the 30 second
+  hold, while a newer checkout is running, is tokenized with that checkout's `metadata` and requested fields. The
+  token carries no amount, so match it to your order on your server. See [Limitations](google-pay.md#limitations)
+  in the Google Pay guide.
+- The payload, the Google Pay token, the metadata and the billing address, delivery address and email are never
+  logged, sent in telemetry or kept on disk. A test card number is refused in an app that is not debuggable.
+
+See the [Google Pay guide](google-pay.md) for the limits and the cases the SDK cannot cover.
 
 ## Telemetry Security
 
@@ -325,16 +353,26 @@ contain PCI-sensitive data:
 - URL paths logged in API request events are sanitized: payment method
   tokens and transaction tokens in path segments are replaced with
   `[REDACTED]` before emission.
-- All string attribute values pass through `LogSanitizer` before being
-  sent to Datadog.
+- Log messages and string event attribute values pass through
+  `LogSanitizer` before being sent to Datadog. The device system
+  attributes (`carrier`, `region`, `os_version` and similar) and
+  `environment_key` are sent as collected.
 - Numeric and boolean attributes (durations, success flags) are sent as
   typed values for Datadog facet queries.
-- The environment key is masked to `take(4) + "****"` in all Datadog
-  log attributes.
+- The environment key is sent in full as the `environment_key` attribute so
+  logs can be attributed to a merchant environment.
 
-Merchants can control telemetry via `sdk.setDatadogLogLevel(LogLevel.NONE)`
-to disable Datadog logging entirely, or set a higher threshold (e.g.
-`LogLevel.ERROR`) to reduce volume.
+Merchants can call `sdk.setDatadogLogLevel(LogLevel.NONE)` after `init` to stop
+further Datadog logging, or set a higher threshold (e.g. `LogLevel.ERROR`) to
+reduce volume. Events emitted during `init` are sent before that call, and
+batches already queued by the Datadog SDK may still upload. The first `init`
+on any new SDK instance that passes `context` starts Datadog again at the
+default level for every SDK instance in the app, replacing a level you set
+earlier through any instance (a later `init` on an instance that already
+started Datadog leaves it alone), so set the level after that first `init`
+when you create a new instance per flow. To keep Datadog telemetry off, omit `context` from `SpreedlySDKInitOptions` on every
+`init`; Global 3DS (Forter) also needs `context`, so it is not available in
+that setup.
 
 ## Network Security
 
@@ -392,6 +430,3 @@ encounter issues, add:
 - [Custom Payment Forms](custom-payment-forms.md) -- Building payment UI with hosted fields
 - [Error Handling](error-handling.md) -- Tokenize failures and custom-validator tokenize-egress behavior
 - [Recaching](recaching.md) -- CVV recaching security details
-- [Vulnerability Scanning](../development/VULNERABILITY_SCANNING.md) -- Dependency scanning and incident response
-- [Secret Scanning](../development/SECRET_SCANNING.md) -- Preventing secret leaks in commits
-- [Signature Verification](../development/SIGNATURE_VERIFICATION.md) -- Artifact signing and supply chain security

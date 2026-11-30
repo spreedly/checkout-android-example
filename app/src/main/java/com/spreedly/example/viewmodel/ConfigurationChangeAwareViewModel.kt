@@ -7,14 +7,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spreedly.app.BuildConfig
 import com.spreedly.example.AuthService
-import com.spreedly.example.repository.PaymentMethodRepository
+import com.spreedly.example.demoBackendConfigurationMessage
 import com.spreedly.example.qa.FieldStateInspectorController
+import com.spreedly.example.repository.PaymentMethodRepository
 import com.spreedly.example.utils.PaymentResultHandler
 import com.spreedly.example.utils.SdkSessionManager
 import com.spreedly.example.utils.isCvvFormRequirementMet
 import com.spreedly.hostedfields.models.HostedFieldState
-import com.spreedly.sdk.models.FormFieldType
 import com.spreedly.sdk.Spreedly
+import com.spreedly.sdk.models.FormFieldType
 import com.spreedly.sdk.ui.PaymentResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -132,7 +133,7 @@ class ConfigurationChangeAwareViewModel(private val context: Context) : ViewMode
                 },
                 onFailure = { e ->
                     _isInitializing.value = false
-                    snackbarHostState.showSnackbar("Failed to initialize SDK")
+                    snackbarHostState.showSnackbar(e.demoBackendConfigurationMessage("Failed to initialize SDK"))
                 },
             )
         }
@@ -172,7 +173,7 @@ class ConfigurationChangeAwareViewModel(private val context: Context) : ViewMode
         viewModelScope.launch {
             paymentResultHandler.retainIfNeeded(result).fold(
                 onSuccess = {
-                    fetchPaymentMethodsFromBackend()
+                    reloadSavedPaymentMethodsFromLocal()
                     if (!isConfigurationChanging) {
                         snackbarHostState.showSnackbar("Payment method saved for future use!")
                     }
@@ -186,7 +187,8 @@ class ConfigurationChangeAwareViewModel(private val context: Context) : ViewMode
         }
     }
 
-    private fun fetchPaymentMethodsFromBackend() {
+    /** Refreshes saved cards (`fetchAndSyncPaymentMethods`: local on hosted sample, GET on custom). */
+    private fun reloadSavedPaymentMethodsFromLocal() {
         viewModelScope.launch {
             paymentMethodRepository.fetchAndSyncPaymentMethods()
         }

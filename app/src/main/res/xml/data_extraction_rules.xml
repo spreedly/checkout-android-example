@@ -4,16 +4,15 @@
    for details.
 -->
 <data-extraction-rules>
+  <!-- Web sample keeps ownerSecret in sessionStorage (per tab). Android uses
+       per-install prefs; exclude from cloud backup and device-to-device transfer so another
+       installation does not inherit this sample's owner UUID or saved-card tokens. -->
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="sharedpref" path="spreedly_sample_app.xml"/>
+        <exclude domain="sharedpref" path="spreedly_saved_payment_methods.xml"/>
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="sharedpref" path="spreedly_sample_app.xml"/>
+        <exclude domain="sharedpref" path="spreedly_saved_payment_methods.xml"/>
     </device-transfer>
-    -->
 </data-extraction-rules>

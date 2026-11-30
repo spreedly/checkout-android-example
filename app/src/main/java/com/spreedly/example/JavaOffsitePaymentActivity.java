@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat;
 
 import com.spreedly.app.BuildConfig;
 import com.spreedly.app.R;
+import com.spreedly.example.api.PurchaseClientSharedKt;
 import com.spreedly.example.api.SpreedlyPurchaseAPIClient;
 import com.spreedly.example.api.SpreedlyPurchaseResponse;
 import com.spreedly.sdk.Spreedly;
@@ -352,7 +353,8 @@ public class JavaOffsitePaymentActivity extends AppCompatActivity {
                 onSuccess.run();
             },
             error -> {
-                Log.e(TAG, "SDK initialization failed", error);
+                // Not the exception itself: its text carries the request URL and the response text.
+                Log.e(TAG, "SDK initialization failed: " + SpreedlyHelper.safeFailureMessage(error));
                 onError.accept(error);
             }
         );
@@ -401,9 +403,10 @@ public class JavaOffsitePaymentActivity extends AppCompatActivity {
             },
             error -> {
                 Log.e(TAG, "Failed to initialize SDK: " + error.getClass().getSimpleName());
+                String message = DemoBackendKt.demoBackendConfigurationMessage(error, "Failed to initialize SDK");
                 runOnUiThread(() -> {
                     setStage(Stage.IDLE);
-                    showError("Failed to initialize SDK");
+                    showError(message);
                 });
             }
         );
@@ -486,9 +489,10 @@ public class JavaOffsitePaymentActivity extends AppCompatActivity {
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Purchase error: " + e.getClass().getSimpleName());
+                String message = PurchaseClientSharedKt.purchaseErrorMessage(e, "Purchase error");
                 runOnUiThread(() -> {
                     setStage(Stage.IDLE);
-                    showError("Purchase error");
+                    showError(message);
                 });
             }
         }).start();

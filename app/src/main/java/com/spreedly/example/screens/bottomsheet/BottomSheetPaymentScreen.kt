@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -49,12 +50,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.spreedly.example.MerchantMaskToggleBar
+import com.spreedly.example.samplebackend.rememberSampleAppOwnerSecret
 import com.spreedly.example.optionalfields.DemoOptionalFieldConfigCard
 import com.spreedly.example.qa.ExpressDisplayConfigBar
 import com.spreedly.sdk.ui.CardNumberFormat
@@ -62,9 +66,11 @@ import com.spreedly.sdk.ui.PaymentSheetDisplayConfig
 import com.spreedly.example.ui.components.ThemeConfigurationCard
 import com.spreedly.example.ui.components.ThemeConfigurationStyle
 import com.spreedly.example.viewmodel.bottomSheetPaymentViewModel
+import com.spreedly.example.screens.googlepay.GooglePayForm
+import com.spreedly.googlepay.ui.GooglePayWalletButton
 import com.spreedly.paymentsheet.SpreedlyBottomSheet
+import com.spreedly.sdk.ui.wallet.SpreedlyWalletButton
 import com.spreedly.sdk.ui.NameFieldDisplayMode
-import com.spreedly.sdk.ui.PaymentSheetConfig
 import com.spreedly.sdk.ui.YearFormat
 import com.spreedly.validation.ValidationParameter
 
@@ -73,7 +79,15 @@ import com.spreedly.validation.ValidationParameter
 fun BottomSheetPaymentScreen(
     viewModel: BottomSheetPaymentViewModel = bottomSheetPaymentViewModel(),
 ) {
-    val sdk = viewModel.sdk
+    val sdk by viewModel.sdkState.collectAsStateWithLifecycle()
+    // Saved state outlives rotation but not leaving the screen, so this runs once per visit.
+    var entered by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!entered) {
+            entered = true
+            viewModel.onScreenEntered()
+        }
+    }
     val hostedCardDisplayState by sdk.hostedCardDisplayState
     val snackbarHostState = viewModel.snackbarHostState
 
@@ -83,6 +97,7 @@ fun BottomSheetPaymentScreen(
     val useCustomTheme by viewModel.useCustomTheme.collectAsStateWithLifecycle()
     val selectedThemePreset by viewModel.selectedThemePreset.collectAsStateWithLifecycle()
     val fieldSelection by viewModel.fieldSelection.collectAsStateWithLifecycle()
+    val googlePayEnabled by viewModel.googlePayEnabled.collectAsStateWithLifecycle()
     val isDarkMode = isSystemInDarkTheme()
     val paymentSheetConfig =
         remember(useCustomTheme, selectedThemePreset, isDarkMode) {
@@ -219,6 +234,12 @@ fun BottomSheetPaymentScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 24.dp),
+            )
+
+            WalletButtonsConfigSection(
+                googlePayEnabled = googlePayEnabled,
+                onGooglePayEnabledChange = viewModel::setGooglePayEnabled,
+                modifier = Modifier.padding(bottom = 16.dp),
             )
 
             // Main Card
@@ -544,11 +565,26 @@ fun BottomSheetPaymentScreen(
         }
 
         val customFields = fieldSelection.toConfigurableFormFields()
+        val sampleOwner = rememberSampleAppOwnerSecret()
+        val ownerMetadata = sampleOwner.ownerMetadata()
+        // Google Pay above the card form, unless the "Wallet buttons" switch is off; wallet metadata is separate from
+        // the sheet card-form tokenizationMetadata (see SpreedlyBottomSheet KDoc).
+        val googlePayButton = remember(viewModel, ownerMetadata) {
+            GooglePayWalletButton(
+                demoGooglePayWalletConfig(ownerMetadata),
+                checkoutListener = viewModel.googlePayCheckoutListener,
+            )
+        }
+        val walletButtons = remember(googlePayEnabled, googlePayButton) {
+            if (googlePayEnabled) listOf<SpreedlyWalletButton>(googlePayButton) else emptyList()
+        }
 
         key(fieldSelection.enabledFields, fieldSelection.requiredFields) {
             SpreedlyBottomSheet(
                 sdk = sdk,
+                walletButtons = walletButtons,
                 config = paymentSheetConfig,
+                tokenizationMetadata = sampleOwner.ownerMetadataAsAny(),
                 displayConfig = sheetDisplayConfig,
                 nameFieldDisplayMode = NameFieldDisplayMode.SEPARATE_FIELDS,
                 allowBlankName = allowBlankName,
@@ -557,6 +593,84 @@ fun BottomSheetPaymentScreen(
                 yearFormat = YearFormat.MM_YY,
                 additionalFields = customFields,
             )
+        }
+    }
+}
+
+/** Demo Google Pay wallet config on the generic bottom-sheet screen (wallet metadata, not card-form metadata). */
+internal fun demoGooglePayWalletConfig(ownerMetadata: Map<String, String>) =
+    GooglePayForm.SAMPLE.toConfig(ownerMetadata)
+
+/**
+ * The sample's wallet button settings, above the Express Checkout button. Each wallet the sheet can show gets one
+ * switch here; Google Pay is the only one today, and a new wallet adds its own row under it.
+ */
+@Composable
+internal fun WalletButtonsConfigSection(
+    googlePayEnabled: Boolean,
+    onGooglePayEnabledChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "Wallet buttons",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            modifier =
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .semantics { heading() },
+        )
+        Text(
+            text = "Choose which wallet buttons the payment sheet shows above the card form",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+        )
+        GooglePayToggleCard(checked = googlePayEnabled, onCheckedChange = onGooglePayEnabledChange)
+    }
+}
+
+/** The switch that decides whether the sample passes the Google Pay button to the sheet's wallet row. */
+@Composable
+internal fun GooglePayToggleCard(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+    ) {
+        // The whole row is the switch, so a screen reader reads the label and description with the state.
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+                    .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Google Pay button",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                )
+                Text(
+                    text = "Show Google Pay above the card form in the payment sheet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = checked, onCheckedChange = null)
         }
     }
 }
